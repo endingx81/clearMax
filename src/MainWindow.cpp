@@ -360,6 +360,7 @@ INT_PTR CALLBACK MainWindow::ProgramsDlgProc(HWND hWnd, UINT message, WPARAM wPa
         
         ListView_SetImageList(hList, pThis->m_hProgImageList, LVSIL_SMALL);
         pThis->PopulateProgramsList(hList);
+        UpdateHeaderSortArrow(hList, pThis->m_sortColumn, pThis->m_sortAscending);
         
         return (INT_PTR)TRUE;
     } else {
@@ -541,6 +542,7 @@ INT_PTR MainWindow::HandleProgramsMessage(HWND hWnd, UINT message, WPARAM wParam
                     m_sortAscending = true;
                 }
                 ListView_SortItems(lpnmh->hwndFrom, MainWindow::ListViewCompareProc, (LPARAM)this);
+                UpdateHeaderSortArrow(lpnmh->hwndFrom, m_sortColumn, m_sortAscending);
             }
         }
     } else if (message == WM_UPDATE_PROG_DATE) {
@@ -573,6 +575,23 @@ INT_PTR MainWindow::HandleProgramsMessage(HWND hWnd, UINT message, WPARAM wParam
     return (INT_PTR)FALSE;
 }
 
+void MainWindow::UpdateHeaderSortArrow(HWND hList, int sortCol, bool ascending) {
+    HWND hHeader = ListView_GetHeader(hList);
+    if (!hHeader) return;
+    int colCount = Header_GetItemCount(hHeader);
+    for (int i = 0; i < colCount; ++i) {
+        HDITEMW hdi = { 0 };
+        hdi.mask = HDI_FORMAT;
+        if (Header_GetItem(hHeader, i, &hdi)) {
+            hdi.fmt &= ~(HDF_SORTUP | HDF_SORTDOWN);
+            if (i == sortCol && sortCol != -1) {
+                hdi.fmt |= (ascending ? HDF_SORTUP : HDF_SORTDOWN);
+            }
+            Header_SetItem(hHeader, i, &hdi);
+        }
+    }
+}
+
 int CALLBACK MainWindow::ListViewCompareProc(LPARAM lParam1, LPARAM lParam2, LPARAM lParamSort) {
     MainWindow* pThis = (MainWindow*)lParamSort;
     if (lParam1 < 0 || lParam1 >= pThis->m_programs.size() || 
@@ -587,8 +606,42 @@ int CALLBACK MainWindow::ListViewCompareProc(LPARAM lParam1, LPARAM lParam2, LPA
         case 1: result = a.publisher.compare(b.publisher); break;
         case 2: result = a.displayVersion.compare(b.displayVersion); break;
         case 3: result = (a.estimatedSize > b.estimatedSize) ? 1 : (a.estimatedSize < b.estimatedSize ? -1 : 0); break;
-        case 4: result = a.installDate.compare(b.installDate); break;
-        case 5: result = a.lastUsedDate.compare(b.lastUsedDate); break;
+        case 4: 
+        {
+            bool aEmpty = a.installDate.empty();
+            bool bEmpty = b.installDate.empty();
+            if (aEmpty && bEmpty) {
+                result = a.displayName.compare(b.displayName);
+            } else if (aEmpty) {
+                return 1; // 날짜 없는 항목은 항상 아래로
+            } else if (bEmpty) {
+                return -1; // 날짜 없는 항목은 항상 아래로
+            } else {
+                result = a.installDate.compare(b.installDate);
+                if (result == 0) {
+                    result = a.displayName.compare(b.displayName);
+                }
+            }
+            break;
+        }
+        case 5: 
+        {
+            bool aEmpty = a.lastUsedDate.empty();
+            bool bEmpty = b.lastUsedDate.empty();
+            if (aEmpty && bEmpty) {
+                result = a.displayName.compare(b.displayName);
+            } else if (aEmpty) {
+                return 1; // 날짜 없는 항목은 항상 아래로
+            } else if (bEmpty) {
+                return -1; // 날짜 없는 항목은 항상 아래로
+            } else {
+                result = a.lastUsedDate.compare(b.lastUsedDate);
+                if (result == 0) {
+                    result = a.displayName.compare(b.displayName);
+                }
+            }
+            break;
+        }
         case 6: result = (a.isGhost == b.isGhost) ? 0 : (a.isGhost ? 1 : -1); break;
     }
     
@@ -1047,6 +1100,7 @@ void MainWindow::FilterProgramsList(HWND hList, const std::wstring& filter) {
 
     if (m_sortColumn != -1) {
         ListView_SortItems(hList, MainWindow::ListViewCompareProc, (LPARAM)this);
+        UpdateHeaderSortArrow(hList, m_sortColumn, m_sortAscending);
     }
 
     if (!selName.empty()) {

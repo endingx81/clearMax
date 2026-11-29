@@ -106,8 +106,9 @@ private:
     void FilterProgramsList(HWND hList, const std::wstring& filter);
     void ShowProgramsContextMenu(HWND hWnd, POINT pt);
     static int CALLBACK ListViewCompareProc(LPARAM lParam1, LPARAM lParam2, LPARAM lParamSort);
-    int m_sortColumn = -1;
-    bool m_sortAscending = true;
+    static void UpdateHeaderSortArrow(HWND hList, int sortCol, bool ascending);
+    int m_sortColumn = 4;
+    bool m_sortAscending = false;
     
     // Drive & Device Logic
     void PopulateDrivesCombo(HWND hCombo, bool includeAllDrives = true);
