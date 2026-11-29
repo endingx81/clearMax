@@ -109,6 +109,8 @@ private:
     static void UpdateHeaderSortArrow(HWND hList, int sortCol, bool ascending);
     int m_sortColumn = 4;
     bool m_sortAscending = false;
+    ULONGLONG m_lastProgRefreshTick = 0;
+    bool m_needProgRefreshOnTab = false;
     
     // Drive & Device Logic
     void PopulateDrivesCombo(HWND hCombo, bool includeAllDrives = true);

@@ -197,6 +197,28 @@ INT_PTR MainWindow::HandleMainMessage(HWND hWnd, UINT message, WPARAM wParam, LP
             lpMMI->ptMinTrackSize.y = 350;
             return 0;
         }
+        case WM_ACTIVATE: {
+            WORD state = LOWORD(wParam);
+            BOOL minimized = (BOOL)HIWORD(wParam);
+            if (state != WA_INACTIVE && !minimized) {
+                ULONGLONG now = GetTickCount64();
+                if (m_hTabControl && m_hTabPrograms) {
+                    int curSel = TabCtrl_GetCurSel(m_hTabControl);
+                    if (curSel == 0) {
+                        if (now - m_lastProgRefreshTick >= 1000) {
+                            m_lastProgRefreshTick = now;
+                            HWND hList = GetDlgItem(m_hTabPrograms, IDC_LIST_PROGRAMS);
+                            if (hList) {
+                                PopulateProgramsList(hList);
+                            }
+                        }
+                    } else {
+                        m_needProgRefreshOnTab = true;
+                    }
+                }
+            }
+            return (INT_PTR)TRUE;
+        }
         case WM_SIZE: {
             if (wParam != SIZE_MINIMIZED && m_hTabControl) {
                 RECT rcClient;
@@ -328,6 +350,18 @@ void MainWindow::OnTabChanged() {
     
     for (int i = 0; i < 7; ++i) {
         ShowWindow(tabs[i], (i == sel) ? SW_SHOW : SW_HIDE);
+    }
+
+    if (sel == 0 && m_needProgRefreshOnTab && m_hTabPrograms) {
+        m_needProgRefreshOnTab = false;
+        ULONGLONG now = GetTickCount64();
+        if (now - m_lastProgRefreshTick >= 1000) {
+            m_lastProgRefreshTick = now;
+            HWND hList = GetDlgItem(m_hTabPrograms, IDC_LIST_PROGRAMS);
+            if (hList) {
+                PopulateProgramsList(hList);
+            }
+        }
     }
 }
 
