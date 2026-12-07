@@ -6,5 +6,5 @@
 ---
 
 ### 📦 배포 파일
-- **단일 설치 파일**: `ClearMax_Setup.exe` (EasyInstall v1.25)
-- **무설치 포터블 압축 파일**: `clearMax_portable.zip`
+- **단일 설치 파일**: `ClearMax_v1.25_Setup.exe` (EasyInstall v1.25)
+- **무설치 포터블 압축 파일**: `clearMax_v1.25_Portable.zip`
