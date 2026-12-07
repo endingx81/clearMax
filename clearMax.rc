@@ -109,6 +109,9 @@ BEGIN
 
     GROUPBOX        "Windows 탐색기 연동", IDC_STATIC, 10, 70, 360, 50
     AUTOCHECKBOX    "파일/폴더 우클릭 시 'clearMax로 파쇄하기' 메뉴 추가", IDC_CHK_CONTEXT_MENU, 20, 85, 250, 10
+
+    GROUPBOX        "프로그램 업데이트", IDC_STATIC, 10, 130, 360, 50
+    PUSHBUTTON      "업데이트 확인 (현재 v1.25)", IDC_BTN_CHECK_UPDATE, 20, 147, 140, 18
 END
 
 // Tab 6: Startup

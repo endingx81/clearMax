@@ -6,12 +6,151 @@
 #include <fstream>
 #include <Shlwapi.h>
 #include <algorithm>
+#include <sstream>
+#include <cwctype>
 #include <TlHelp32.h>
 #include <aclapi.h>
 #include <RestartManager.h>
 #pragma comment(lib, "RstrtMgr.lib")
 #pragma comment(lib, "Advapi32.lib")
 namespace fs = std::filesystem;
+
+namespace {
+    int parseMonthName(const std::wstring& token) {
+        if (token.size() < 3) return 0;
+        std::wstring lower = token;
+        std::transform(lower.begin(), lower.end(), lower.begin(), ::towlower);
+        static const wchar_t* months[] = {
+            L"jan", L"feb", L"mar", L"apr", L"may", L"jun",
+            L"jul", L"aug", L"sep", L"oct", L"nov", L"dec"
+        };
+        for (int i = 0; i < 12; ++i) {
+            if (lower.compare(0, 3, months[i]) == 0) {
+                return i + 1;
+            }
+        }
+        return 0;
+    }
+
+    bool isValidYmd(int y, int m, int d) {
+        return y >= 1970 && y <= 2100 && m >= 1 && m <= 12 && d >= 1 && d <= 31;
+    }
+
+    std::wstring formatYmd(int y, int m, int d) {
+        wchar_t buf[16];
+        swprintf(buf, 16, L"%04d%02d%02d", y, m, d);
+        return buf;
+    }
+
+    bool tryParseIntBounded(const std::wstring& s, int& outVal) {
+        if (s.empty() || s.size() > 4) return false;
+        for (wchar_t ch : s) {
+            if (!iswdigit(ch)) return false;
+        }
+        outVal = std::stoi(s);
+        return true;
+    }
+
+    std::wstring normalizeInstallDate(const std::wstring& raw, const FILETIME& fallbackFt) {
+        size_t start = 0;
+        while (start < raw.size() && iswspace(raw[start])) start++;
+        size_t end = raw.size();
+        while (end > start && iswspace(raw[end - 1])) end--;
+        std::wstring s = raw.substr(start, end - start);
+
+        if (!s.empty()) {
+            // 1. 표준 8자리 YYYYMMDD (예: 20250926)
+            if (s.size() == 8 && std::all_of(s.begin(), s.end(), ::iswdigit)) {
+                int y = std::stoi(s.substr(0, 4));
+                int m = std::stoi(s.substr(4, 2));
+                int d = std::stoi(s.substr(6, 2));
+                if (isValidYmd(y, m, d)) return formatYmd(y, m, d);
+            }
+
+            // 2. 영문 월 이름 포함 형식 (예: Qt "Wed Jan 28 11:16:29 2026", "Jan 28, 2026", "28 Jan 2026")
+            {
+                int month = 0, year = 0;
+                std::wstring cleaned = s;
+                for (wchar_t& ch : cleaned) {
+                    if (ch == L',' || ch == L'-' || ch == L'/') ch = L' ';
+                }
+                std::wistringstream iss(cleaned);
+                std::wstring tok;
+                std::vector<int> smallNums;
+                while (iss >> tok) {
+                    if (tok.find(L':') != std::wstring::npos) continue;
+                    if (month == 0) {
+                        int m = parseMonthName(tok);
+                        if (m > 0) {
+                            month = m;
+                            continue;
+                        }
+                    }
+                    int val = 0;
+                    if (tryParseIntBounded(tok, val)) {
+                        if (tok.size() == 4 && val >= 1970 && val <= 2100 && year == 0) {
+                            year = val;
+                        } else if (val >= 1 && val <= 31) {
+                            smallNums.push_back(val);
+                        }
+                    }
+                }
+                if (month > 0 && year > 0 && !smallNums.empty()) {
+                    int day = smallNums.front();
+                    if (isValidYmd(year, month, day)) {
+                        return formatYmd(year, month, day);
+                    }
+                }
+            }
+
+            // 3. 구분자/시간 포함 숫자 형식 (예: "2026-01-28", "2026/1/28", "2026-01-28T11:16:29", "01/28/2026", "28.01.2026")
+            {
+                std::vector<int> nums;
+                std::wstring cur;
+                for (wchar_t ch : s) {
+                    if (iswdigit(ch)) {
+                        cur += ch;
+                    } else {
+                        if (!cur.empty()) {
+                            int val = 0;
+                            if (tryParseIntBounded(cur, val)) {
+                                nums.push_back(val);
+                            }
+                            cur.clear();
+                            if (nums.size() >= 3) break;
+                        }
+                    }
+                }
+                if (!cur.empty() && nums.size() < 3) {
+                    int val = 0;
+                    if (tryParseIntBounded(cur, val)) {
+                        nums.push_back(val);
+                    }
+                }
+                if (nums.size() == 3) {
+                    int a = nums[0], b = nums[1], c = nums[2];
+                    if (a >= 1970 && a <= 2100 && isValidYmd(a, b, c)) {
+                        return formatYmd(a, b, c);
+                    }
+                    if (c >= 1970 && c <= 2100) {
+                        if (a > 12 && isValidYmd(c, b, a)) return formatYmd(c, b, a);
+                        if (isValidYmd(c, a, b)) return formatYmd(c, a, b);
+                        if (isValidYmd(c, b, a)) return formatYmd(c, b, a);
+                    }
+                }
+            }
+        }
+
+        // 4. 비어 있거나 파싱 불가 시 레지스트리 키 수정 시간으로 Fallback
+        SYSTEMTIME stUTC, stLocal;
+        if (FileTimeToSystemTime(&fallbackFt, &stUTC) && SystemTimeToTzSpecificLocalTime(NULL, &stUTC, &stLocal)) {
+            if (isValidYmd(stLocal.wYear, stLocal.wMonth, stLocal.wDay)) {
+                return formatYmd(stLocal.wYear, stLocal.wMonth, stLocal.wDay);
+            }
+        }
+        return L"";
+    }
+}
 
 std::wstring RegistryMgr::getRegString(HKEY key, const std::wstring& valueName) {
     DWORD bufferSize = 0;
@@ -91,15 +230,7 @@ void RegistryMgr::scanRegistryKey(HKEY rootKey, const std::wstring& subKeyPath, 
                     info.registryKeyPath = fullAppKeyPath;
                     info.displayIcon = getRegString(hAppKey, L"DisplayIcon");
                     
-                    info.installDate = getRegString(hAppKey, L"InstallDate");
-                    if (info.installDate.empty()) {
-                        SYSTEMTIME stUTC, stLocal;
-                        if (FileTimeToSystemTime(&ftLastWriteTime, &stUTC) && SystemTimeToTzSpecificLocalTime(NULL, &stUTC, &stLocal)) {
-                            wchar_t buf[16];
-                            swprintf(buf, 16, L"%04d%02d%02d", stLocal.wYear, stLocal.wMonth, stLocal.wDay);
-                            info.installDate = buf;
-                        }
-                    }
+                    info.installDate = normalizeInstallDate(getRegString(hAppKey, L"InstallDate"), ftLastWriteTime);
                     
                     info.estimatedSize = getRegDword(hAppKey, L"EstimatedSize");
                     

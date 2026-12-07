@@ -82,6 +82,7 @@
 
 // Settings Controls
 #define IDC_CHK_AUTOSTART               1070
+#define IDC_BTN_CHECK_UPDATE            1072
 
 // Startup Manager Controls
 #define IDC_LIST_STARTUP                1080

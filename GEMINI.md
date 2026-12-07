@@ -40,10 +40,10 @@ AI 에이전트(당신)가 개발 중 **실제로 저질렀던 치명적인 실�
   - **실제 실수**: 설치 프로그램(Setup.exe) 생성 지시를 받았을 때, 프로젝트 환경에 구축된 자체 빌더를 확인하지 않고 Inno Setup(`iscc`), NSIS(`makensis`) 등 엉뚱한 외부 도구를 찾으며 헤매고 시간을 지체함. 동일 워크스페이스 그룹(`D:\coding\visualstudio\easyinstall`)에 전용 인스톨러 빌더가 이미 완성되어 있음에도 이를 즉시 활용하지 못함.
   - **방지 원칙 (표준 배포 패키징 파이프라인)**:
     1. **단일 설치 파일 빌더 절대 경로**:  
-       `& "D:\coding\visualstudio\easyinstall\bin\Release\easyinstall.exe" -i "<입력_바이너리_또는_폴더>" -o "<출력경로>\Setup.exe" -n "<프로그램명>" -v "<버전>" -p "ai-open.kr" -m "<메인_exe명>"`  
-       *(예: `& "D:\coding\visualstudio\easyinstall\bin\Release\easyinstall.exe" -i "D:\coding\visualstudio\clearMax\build\Release\clearMax.exe" -o "D:\coding\visualstudio\clearMax\ClearMax_Setup.exe" -n "clearMax" -v "1.14" -p "ai-open.kr" -m "clearMax.exe"`)*
+       `& "D:\coding\visualstudio\easyinstall\bin\Release\easyinstall.exe" -i "<입력_바이너리_또는_폴더>" -o "<프로젝트_경로>\dist\<프로그램명>_v<버전>_Setup.exe" -n "<프로그램명>" -v "<버전>" -p "ai-open.kr" -m "<메인_exe명>"`  
+       *(예: `& "D:\coding\visualstudio\easyinstall\bin\Release\easyinstall.exe" -i "D:\coding\visualstudio\clearMax\build\Release\clearMax.exe" -o "D:\coding\visualstudio\clearMax\dist\ClearMax_v1.24_Setup.exe" -n "clearMax" -v "1.14" -p "ai-open.kr" -m "clearMax.exe"`)*
     2. **무설치 포터블 압축 아카이브 생성**:  
-       `powershell -Command "Compress-Archive -Path '<바이너리_경로>' -DestinationPath '<출력경로>\<프로그램명>_portable.zip' -Force"`
+       `powershell -Command "Compress-Archive -Path '<바이너리_경로>' -DestinationPath '<프로젝트_경로>\dist\<프로그램명>_v<버전>_Portable.zip' -Force"`
     3. **GitHub Release 자동 배포 규격**:  
        `gh release create <버전태그> <Setup.exe> <portable.zip> -F <릴리스노트.md> -t "<버전태그>"`
     4. 설치 파일 생성 요구 시 타사 도구(`iscc`, `makensis` 등)를 일절 찾지 말고, 위 `easyinstall.exe` 절대 경로를 이용하여 즉시 1초 만에 원스톱으로 빌드할 것.
@@ -131,6 +131,7 @@ AI 에이전트(당신)가 개발 중 **실제로 저질렀던 치명적인 실�
 ### 🔍 데이터 수집 시 레지스트리 유연한 파싱 (Fallback 구현)
 - Windows 레지스트리를 통해 프로그램 정보 등을 조회할 때, `InstallLocation` 같은 표준 키는 비어있거나 누락된 경우가 매우 많음.
 - 항상 특정 키 값이 비어있을 것을 가정하고, `UninstallString`이나 `DisplayIcon` 같은 다른 문자열에서 `.exe` 경로와 디렉토리를 역추적해내는 **Fallback(예비) 로직**을 반드시 구현하여 데이터 수집의 정확도와 안정성을 높일 것.
+- `InstallDate` 역시 `YYYYMMDD` 표준 외에 Qt(`Wed Jan 28 11:16:29 2026`), `YYYY-MM-DD`, `MM/DD/YYYY` 등 비표준 문자열이 섞일 수 있으므로, 수집 단계에서 반드시 `YYYYMMDD`로 정규화(실패 시 레지스트리 키 수정 시각 Fallback)하여 정렬 왜곡 및 표시 불일치를 방지할 것.
 
 ### 👤 다중 사용자 환경(Fast User Switching/로그아웃·로그인)에서의 시작프로그램 및 트레이 아이콘 처리
 - **관리자 권한 시작프로그램 일원화 및 계정별 분리**: UAC 프롬프트 없이 최고 권한(`HIGHEST`)으로 실행하기 위해서는 레지스트리 `Run` 키 대신 작업 스케줄러(`schtasks`)를 사용해야 함. 여러 사용자가 사용하는 환경에서 작업명 충돌을 방지하기 위해 `TaskName_<UserName>`과 같이 계정별로 스케줄 작업을 분리하고, 레지스트리에 남아있는 기존 Run 키 값은 삭제(Clean-up)하여 작업 스케줄러 하나로 일원화할 것.
