@@ -150,6 +150,61 @@ namespace {
         }
         return L"";
     }
+
+    // MSI로 설치된 프로그램은 UninstallString이 삭제(/X)가 아니라
+    // 설치/수정(/I{GUID})으로 등록되는 경우가 대부분이다.
+    // 윈도우 "앱 삭제"는 이를 /X로 바꿔 실행하지만, 그대로 실행하면
+    // 수정/복구만 되고 삭제되지 않는다 (예: Google Earth Pro).
+    std::wstring normalizeUninstallCommand(const std::wstring& raw) {
+        // REG_EXPAND_SZ 환경변수 확장 (CreateProcess는 확장하지 않음)
+        std::wstring cmd = raw;
+        DWORD needed = ExpandEnvironmentStringsW(raw.c_str(), nullptr, 0);
+        if (needed > 0) {
+            std::vector<wchar_t> buf(needed);
+            if (ExpandEnvironmentStringsW(raw.c_str(), buf.data(), needed) > 0) {
+                cmd = buf.data();
+            }
+        }
+
+        size_t pos = 0;
+        while (pos < cmd.size() && iswspace(cmd[pos])) pos++;
+
+        // 실행 파일 토큰 분리 (따옴표 유무 모두)
+        size_t exeEnd;
+        std::wstring exe;
+        if (pos < cmd.size() && cmd[pos] == L'"') {
+            size_t close = cmd.find(L'"', pos + 1);
+            if (close == std::wstring::npos) return cmd;
+            exe = cmd.substr(pos + 1, close - pos - 1);
+            exeEnd = close + 1;
+        } else {
+            exeEnd = pos;
+            while (exeEnd < cmd.size() && !iswspace(cmd[exeEnd])) exeEnd++;
+            exe = cmd.substr(pos, exeEnd - pos);
+        }
+
+        size_t slash = exe.find_last_of(L"\\/");
+        std::wstring base = (slash == std::wstring::npos) ? exe : exe.substr(slash + 1);
+        std::transform(base.begin(), base.end(), base.begin(), ::towlower);
+        if (base != L"msiexec.exe" && base != L"msiexec") return cmd;
+
+        // /I{GUID}, /i {GUID}, -I{GUID} -> /X{GUID}
+        for (size_t i = exeEnd; i + 1 < cmd.size(); ++i) {
+            if (cmd[i] != L'/' && cmd[i] != L'-') continue;
+            wchar_t sw = cmd[i + 1];
+            if (sw == L'X' || sw == L'x') return cmd; // 이미 삭제 명령
+            if (sw == L'I' || sw == L'i') {
+                size_t j = i + 2;
+                while (j < cmd.size() && iswspace(cmd[j])) j++;
+                if (j < cmd.size() && cmd[j] == L'{') {
+                    cmd[i] = L'/';
+                    cmd[i + 1] = L'X';
+                    return cmd;
+                }
+            }
+        }
+        return cmd;
+    }
 }
 
 std::wstring RegistryMgr::getRegString(HKEY key, const std::wstring& valueName) {
@@ -325,7 +380,7 @@ std::vector<ProgramInfo> RegistryMgr::getInstalledPrograms() {
 bool RegistryMgr::uninstallProgram(const ProgramInfo& info, std::function<void()> onFinished) {
     if (info.uninstallString.empty()) return false;
     
-    std::wstring cmdW = info.uninstallString;
+    std::wstring cmdW = normalizeUninstallCommand(info.uninstallString);
     
     std::vector<wchar_t> cmdBuffer(cmdW.begin(), cmdW.end());
     cmdBuffer.push_back(L'\0');
