@@ -15,6 +15,7 @@
 #include <memory>
 
 #define WM_UPDATE_PROG_DATE (WM_USER + 101)
+#define WM_STORE_UNINSTALL_DONE (WM_USER + 102)
 #define WM_APP_SHRED_PATH (WM_APP + 101)
 #define WM_APP_ANALYZE_PATH (WM_APP + 102)
 

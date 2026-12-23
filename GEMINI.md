@@ -265,3 +265,4 @@ AI 에이전트(당신)가 개발 중 **실제로 저질렀던 치명적인 실�
 ### 5. RegistryMgr (무효 레지스트리 및 흔적 정리)
 - 잘못된 경로 참조 키, 미사용 확장자 연결, MRU 히스토리 안전 분석 및 정리.
 - **MSI 삭제 명령 정규화 (v1.26)**: MSI로 설치된 프로그램은 `UninstallString`이 삭제(`MsiExec.exe /X{GUID}`)가 아니라 설치/수정(`MsiExec.exe /I{GUID}`)으로 등록되는 경우가 대부분이다. 윈도우 "앱 삭제"는 이를 `/X`로 바꿔 실행하지만, `UninstallString`을 그대로 `CreateProcess`로 실행하면 수정/복구만 되고 삭제되지 않는다 (실제 사례: Google Earth Pro, 2026-12-16 사용자 보고). 삭제 실행 전 `normalizeUninstallCommand`로 msiexec의 `/I{GUID}`를 `/X{GUID}`로 변환하고, `REG_EXPAND_SZ` 환경변수도 함께 확장할 것 (`CreateProcess`는 환경변수를 확장하지 않음).
+- **스토어(MSIX) 앱 목록 표시 (v1.27)**: 마이크로소프트 스토어 앱은 `Uninstall` 레지스트리에 등록되지 않아 레지스트리 스캔만으로는 목록에 안 뜬다 (2026-12-23 사용자 보고). `PackageManager.FindPackagesForUser`로 패키지를 따로 스캔해 합치고(프레임워크/리소스/System 서명 제외, 표시 이름 없는 것 제외, 이름 중복 시 레지스트리 쪽 유지), 삭제는 `RemovePackageAsync`로 한다. 스토어 앱은 삭제 창 없이 바로 지워지므로 UI에서 먼저 확인을 받고, 강제 삭제(폴더 직접 삭제)는 패키지 등록이 깨지므로 금지한다.

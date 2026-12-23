@@ -13,10 +13,11 @@ struct ProgramInfo {
     std::wstring displayIcon; // Path to icon
     int iconIndex = -1; // Index in the image list
     std::wstring installDate; // YYYYMMDD format
-    DWORD estimatedSize; // Size in KB
-    bool isGhost; // true if files don't exist but registry remains
+    DWORD estimatedSize = 0; // Size in KB
+    bool isGhost = false; // true if files don't exist but registry remains
     std::wstring installLocation;
     std::wstring lastUsedDate;
+    std::wstring packageFullName; // MSIX/스토어 앱 패키지 전체 이름 (일반 프로그램은 빈 값)
 };
 
 class RegistryMgr {
@@ -25,6 +26,10 @@ public:
     
     // Normal uninstall via UninstallString
     static bool uninstallProgram(const ProgramInfo& info, std::function<void()> onFinished = nullptr);
+
+    // 스토어(MSIX) 앱 삭제: PackageManager.RemovePackageAsync를 백그라운드에서 실행
+    static bool uninstallStorePackage(const ProgramInfo& info,
+        std::function<void(bool success, const std::wstring& error)> onFinished);
     
     // Force remove registry key and attempt to shred remaining files in install location
     static bool forceRemoveProgram(const ProgramInfo& info, bool& rebootRequired, bool& needSafeMode, std::wstring& outResolvedPath, std::vector<std::wstring>& outServices);
@@ -41,6 +46,7 @@ public:
 
 private:
     static void scanRegistryKey(HKEY rootKey, const std::wstring& subKey, std::vector<ProgramInfo>& programs);
+    static void scanStorePackages(std::vector<ProgramInfo>& programs);
     static std::wstring getRegString(HKEY key, const std::wstring& valueName);
     static DWORD getRegDword(HKEY key, const std::wstring& valueName);
 };

@@ -1,6 +1,13 @@
+#define NOMINMAX
 #include "RegistryMgr.h"
 #include "FileShredder.h"
 #include "StartupMgr.h"
+#include <winrt/Windows.Foundation.h>
+#include <winrt/Windows.Foundation.Collections.h>
+#include <winrt/Windows.ApplicationModel.h>
+#include <winrt/Windows.Management.Deployment.h>
+#include <winrt/Windows.Storage.h>
+#include <ctime>
 #include <filesystem>
 #include <thread>
 #include <fstream>
@@ -359,12 +366,21 @@ std::vector<ProgramInfo> RegistryMgr::getInstalledPrograms() {
     // Scan HKCU
     scanRegistryKey(HKEY_CURRENT_USER, uninstallPath, programs);
 
-    // Remove duplicates based on displayName
+    // 스토어(MSIX) 앱은 Uninstall 레지스트리에 등록되지 않으므로 따로 스캔
+    scanStorePackages(programs);
+
+    // Remove duplicates based on displayName (대소문자 무시, 먼저 찾은 쪽 유지)
+    auto lowerOf = [](const std::wstring& s) {
+        std::wstring lower = s;
+        std::transform(lower.begin(), lower.end(), lower.begin(), ::towlower);
+        return lower;
+    };
     std::vector<ProgramInfo> uniquePrograms;
     for (const auto& p : programs) {
         bool exists = false;
+        std::wstring lowerName = lowerOf(p.displayName);
         for (const auto& up : uniquePrograms) {
-            if (up.displayName == p.displayName) {
+            if (lowerOf(up.displayName) == lowerName) {
                 exists = true;
                 break;
             }
@@ -375,6 +391,91 @@ std::vector<ProgramInfo> RegistryMgr::getInstalledPrograms() {
     }
 
     return uniquePrograms;
+}
+
+void RegistryMgr::scanStorePackages(std::vector<ProgramInfo>& programs) {
+    try {
+        winrt::init_apartment(winrt::apartment_type::single_threaded);
+    } catch (...) {
+        // 이미 다른 아파트먼트로 초기화된 경우에도 PackageManager는 사용 가능
+    }
+
+    try {
+        namespace wmd = winrt::Windows::Management::Deployment;
+        wmd::PackageManager packageManager;
+        for (auto const& pkg : packageManager.FindPackagesForUser(L"")) {
+            if (pkg.IsFramework() || pkg.IsResourcePackage()) continue;
+            if (pkg.SignatureKind() == winrt::Windows::ApplicationModel::PackageSignatureKind::System) continue;
+
+            std::wstring displayName = std::wstring(pkg.DisplayName());
+            if (displayName.empty()) continue;
+            if (displayName.rfind(L"ms-resource:", 0) == 0) continue;
+
+            ProgramInfo info;
+            info.displayName = displayName;
+            info.publisher = std::wstring(pkg.PublisherDisplayName());
+            auto version = pkg.Id().Version();
+            info.displayVersion = std::to_wstring(version.Major) + L"." +
+                                  std::to_wstring(version.Minor) + L"." +
+                                  std::to_wstring(version.Build) + L"." +
+                                  std::to_wstring(version.Revision);
+            info.packageFullName = std::wstring(pkg.Id().FullName());
+            try {
+                info.installLocation = std::wstring(pkg.InstalledLocation().Path());
+            } catch (...) {
+            }
+            try {
+                std::time_t installed = winrt::clock::to_time_t(pkg.InstalledDate());
+                std::tm local{};
+                if (installed > 0 && localtime_s(&local, &installed) == 0) {
+                    wchar_t buf[16];
+                    swprintf(buf, 16, L"%04d%02d%02d",
+                             local.tm_year + 1900, local.tm_mon + 1, local.tm_mday);
+                    info.installDate = buf;
+                }
+            } catch (...) {
+            }
+            info.estimatedSize = 0; // 패키지 크기는 API로 알 수 없어 비워 둠
+            info.isGhost = false;
+            programs.push_back(std::move(info));
+        }
+    } catch (...) {
+        // 스토어 스캔 실패 시 일반 프로그램 목록은 그대로 보여줌
+    }
+}
+
+bool RegistryMgr::uninstallStorePackage(const ProgramInfo& info,
+    std::function<void(bool success, const std::wstring& error)> onFinished) {
+    if (info.packageFullName.empty()) return false;
+
+    std::wstring packageFullName = info.packageFullName;
+    std::thread([packageFullName, onFinished]() {
+        bool success = false;
+        std::wstring error;
+        try {
+            winrt::init_apartment(); // multi-threaded
+            namespace wmd = winrt::Windows::Management::Deployment;
+            wmd::PackageManager packageManager;
+            auto result = packageManager.RemovePackageAsync(packageFullName).get();
+            if (SUCCEEDED(result.ExtendedErrorCode())) {
+                success = true;
+            } else {
+                error = std::wstring(result.ErrorText());
+                if (error.empty()) {
+                    wchar_t buf[64];
+                    swprintf(buf, 64, L"오류 코드 0x%08X",
+                             static_cast<unsigned>(result.ExtendedErrorCode()));
+                    error = buf;
+                }
+            }
+        } catch (winrt::hresult_error const& e) {
+            error = std::wstring(e.message());
+        } catch (...) {
+            error = L"알 수 없는 오류";
+        }
+        if (onFinished) onFinished(success, error);
+    }).detach();
+    return true;
 }
 
 bool RegistryMgr::uninstallProgram(const ProgramInfo& info, std::function<void()> onFinished) {
@@ -438,7 +539,7 @@ std::wstring RegistryMgr::fetchLastUsedDate(const std::wstring& installLocation,
     // 1. Try to find the exact executable name
     std::wstring exeName = L"";
     std::wstring unExe = uninstallString;
-    if (unExe.front() == L'"') {
+    if (!unExe.empty() && unExe.front() == L'"') {
         size_t pos = unExe.find(L'"', 1);
         if (pos != std::wstring::npos) unExe = unExe.substr(1, pos - 1);
     } else {
@@ -972,6 +1073,9 @@ bool RegistryMgr::scheduleSafeModePurge(const std::wstring& targetDir, const std
 }
 
 bool RegistryMgr::forceRemoveProgram(const ProgramInfo& info, bool& rebootRequired, bool& needSafeMode, std::wstring& outResolvedPath, std::vector<std::wstring>& outServices) {
+    // 스토어(MSIX) 앱은 폴더를 직접 지우면 패키지 등록이 깨지므로 강제 삭제 금지
+    if (!info.packageFullName.empty()) return false;
+
     EnableAllPrivileges();
 
     std::wstring wKeyPath = info.registryKeyPath;

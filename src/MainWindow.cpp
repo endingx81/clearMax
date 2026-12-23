@@ -412,6 +412,12 @@ struct ProgDateResult {
     std::wstring date;
 };
 
+struct StoreUninstallResult {
+    bool success;
+    std::wstring name;
+    std::wstring error;
+};
+
 INT_PTR MainWindow::HandleProgramsMessage(HWND hWnd, UINT message, WPARAM wParam, LPARAM lParam) {
     if (message == WM_SIZE) {
         if (wParam != SIZE_MINIMIZED) {
@@ -471,10 +477,28 @@ INT_PTR MainWindow::HandleProgramsMessage(HWND hWnd, UINT message, WPARAM wParam
                 if (realIndex >= 0 && realIndex < (int)m_programs.size()) {
                     const ProgramInfo& info = m_programs[realIndex];
                     if (wmId == IDC_BTN_UNINSTALL) {
-                        RegistryMgr::uninstallProgram(info, nullptr);
-                        MessageBoxW(hWnd, L"삭제 관리자가 실행되었습니다.\n삭제가 완료되면 '확인'을 눌러 목록을 새로고침 하세요.", L"알림", MB_OK | MB_ICONINFORMATION);
-                        PopulateProgramsList(hList);
+                        if (!info.packageFullName.empty()) {
+                            // 스토어 앱은 삭제 창 없이 바로 지워지므로 먼저 확인
+                            std::wstring msg = L"'" + info.displayName + L"' 앱을 삭제하시겠습니까?";
+                            if (MessageBoxW(hWnd, msg.c_str(), L"앱 삭제", MB_YESNO | MB_ICONQUESTION) == IDYES) {
+                                ProgramInfo storeInfo = info;
+                                HWND hTab = hWnd;
+                                RegistryMgr::uninstallStorePackage(storeInfo,
+                                    [hTab, storeInfo](bool success, const std::wstring& error) {
+                                        auto* pRes = new StoreUninstallResult{ success, storeInfo.displayName, error };
+                                        PostMessageW(hTab, WM_STORE_UNINSTALL_DONE, 0, (LPARAM)pRes);
+                                    });
+                            }
+                        } else {
+                            RegistryMgr::uninstallProgram(info, nullptr);
+                            MessageBoxW(hWnd, L"삭제 관리자가 실행되었습니다.\n삭제가 완료되면 '확인'을 눌러 목록을 새로고침 하세요.", L"알림", MB_OK | MB_ICONINFORMATION);
+                            PopulateProgramsList(hList);
+                        }
                     } else if (wmId == IDC_BTN_FORCE_REMOVE) {
+                        if (!info.packageFullName.empty()) {
+                            MessageBoxW(hWnd, L"스토어 앱은 강제 삭제할 수 없습니다.\n'일반 제거'로 삭제하세요.", L"알림", MB_OK | MB_ICONINFORMATION);
+                            return (INT_PTR)TRUE;
+                        }
                         if (MessageBoxW(hWnd, L"정말로 이 항목을 레지스트리 및 디스크에서 강제로 삭제하시겠습니까?", L"경고", MB_YESNO | MB_ICONWARNING) == IDYES) {
                             bool rebootRequired = false;
                             bool needSafeMode = false;
@@ -586,7 +610,7 @@ INT_PTR MainWindow::HandleProgramsMessage(HWND hWnd, UINT message, WPARAM wParam
             if (pRes->epoch == m_dateFetchEpoch.load() && pRes->progIdx < m_programs.size()) {
                 m_programs[pRes->progIdx].lastUsedDate = pRes->date;
                 const auto& prog = m_programs[pRes->progIdx];
-                std::wstring key = prog.registryKeyPath.empty() ? (prog.displayName + L"|" + prog.displayVersion) : prog.registryKeyPath;
+                std::wstring key = !prog.packageFullName.empty() ? (L"MSIX:" + prog.packageFullName) : (prog.registryKeyPath.empty() ? (prog.displayName + L"|" + prog.displayVersion) : prog.registryKeyPath);
                 m_progCache[key].lastUsedDate = pRes->date;
 
                 HWND hList = GetDlgItem(hWnd, IDC_LIST_PROGRAMS);
@@ -602,6 +626,22 @@ INT_PTR MainWindow::HandleProgramsMessage(HWND hWnd, UINT message, WPARAM wParam
                         break;
                     }
                 }
+            }
+            delete pRes;
+        }
+        return (INT_PTR)TRUE;
+    } else if (message == WM_STORE_UNINSTALL_DONE) {
+        StoreUninstallResult* pRes = (StoreUninstallResult*)lParam;
+        if (pRes) {
+            HWND hList = GetDlgItem(hWnd, IDC_LIST_PROGRAMS);
+            if (hList) PopulateProgramsList(hList);
+            if (pRes->success) {
+                std::wstring msg = L"'" + pRes->name + L"' 앱이 삭제되었습니다.";
+                MessageBoxW(hWnd, msg.c_str(), L"알림", MB_OK | MB_ICONINFORMATION);
+            } else {
+                std::wstring msg = L"'" + pRes->name + L"' 앱을 삭제하지 못했습니다.";
+                if (!pRes->error.empty()) msg += L"\n" + pRes->error;
+                MessageBoxW(hWnd, msg.c_str(), L"오류", MB_OK | MB_ICONERROR);
             }
             delete pRes;
         }
@@ -966,7 +1006,7 @@ void MainWindow::PopulateProgramsList(HWND hList) {
     // 2. m_progCache 대조 (변경 없는 항목은 0 디스크 I/O로 즉각 재사용)
     for (size_t idx = 0; idx < newPrograms.size(); ++idx) {
         auto& prog = newPrograms[idx];
-        std::wstring key = prog.registryKeyPath.empty() ? (prog.displayName + L"|" + prog.displayVersion) : prog.registryKeyPath;
+        std::wstring key = !prog.packageFullName.empty() ? (L"MSIX:" + prog.packageFullName) : (prog.registryKeyPath.empty() ? (prog.displayName + L"|" + prog.displayVersion) : prog.registryKeyPath);
 
         auto it = m_progCache.find(key);
         bool reused = false;
@@ -2390,7 +2430,7 @@ INT_PTR MainWindow::HandleSettingsMessage(HWND hWnd, UINT message, WPARAM wParam
                 MessageBoxW(hWnd, L"권한이 부족하여 메뉴를 추가/제거할 수 없습니다.", L"오류", MB_OK | MB_ICONERROR);
             }
         } else if (wmId == IDC_BTN_CHECK_UPDATE) {
-            AiOpenUpdater::CheckAndUpdateAsync(m_hWnd, L"clearmax", L"clearMax", L"1.26");
+            AiOpenUpdater::CheckAndUpdateAsync(m_hWnd, L"clearmax", L"clearMax", L"1.27");
         }
     }
     return (INT_PTR)FALSE;
