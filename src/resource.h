@@ -91,6 +91,7 @@
 #define IDC_BTN_STARTUP_DISABLE         1083
 #define IDC_BTN_STARTUP_DELETE          1084
 #define IDC_CMB_STARTUP_FILTER          1085
+#define IDC_BTN_STARTUP_CLEANUP         1086
 
 // Analyzer Tab Controls
 #define IDC_CMB_ANALYZER_DRIVE          1100

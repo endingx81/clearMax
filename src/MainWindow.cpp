@@ -353,19 +353,6 @@ void MainWindow::OnTabChanged() {
         ShowWindow(tabs[i], (i == sel) ? SW_SHOW : SW_HIDE);
     }
 
-    if (sel == 4 && m_hTabStartup) {
-        // 시작 프로그램 탭을 열면 파일 없는 항목을 자동 정리
-        int cleaned = StartupMgr::cleanInvalidStartupItems();
-        HWND hList = GetDlgItem(m_hTabStartup, IDC_LIST_STARTUP);
-        if (hList) {
-            PopulateStartupList(hList);
-        }
-        if (cleaned > 0) {
-            std::wstring msg = L"유효하지 않은 시작프로그램 " + std::to_wstring(cleaned) + L"개를 정리했습니다.";
-            MessageBoxW(m_hWnd, msg.c_str(), L"알림", MB_OK | MB_ICONINFORMATION);
-        }
-    }
-
     if (sel == 0 && m_needProgRefreshOnTab && m_hTabPrograms) {
         m_needProgRefreshOnTab = false;
         ULONGLONG now = GetTickCount64();
@@ -2449,7 +2436,7 @@ INT_PTR MainWindow::HandleSettingsMessage(HWND hWnd, UINT message, WPARAM wParam
                 MessageBoxW(hWnd, L"권한이 부족하여 메뉴를 추가/제거할 수 없습니다.", L"오류", MB_OK | MB_ICONERROR);
             }
         } else if (wmId == IDC_BTN_CHECK_UPDATE) {
-            AiOpenUpdater::CheckAndUpdateAsync(m_hWnd, L"clearmax", L"clearMax", L"1.31");
+            AiOpenUpdater::CheckAndUpdateAsync(m_hWnd, L"clearmax", L"clearMax", L"1.32");
         }
     }
     return (INT_PTR)FALSE;
@@ -2524,6 +2511,12 @@ INT_PTR MainWindow::HandleStartupMessage(HWND hWnd, UINT message, WPARAM wParam,
                 RECT rcB; GetWindowRect(hBtnRefresh, &rcB); MapWindowPoints(HWND_DESKTOP, hWnd, (LPPOINT)&rcB, 2);
                 SetWindowPos(hBtnRefresh, NULL, rcB.left, btnY, 0, 0, SWP_NOSIZE | SWP_NOZORDER);
             }
+
+            HWND hBtnCleanup = GetDlgItem(hWnd, IDC_BTN_STARTUP_CLEANUP);
+            if (hBtnCleanup) {
+                RECT rcB; GetWindowRect(hBtnCleanup, &rcB); MapWindowPoints(HWND_DESKTOP, hWnd, (LPPOINT)&rcB, 2);
+                SetWindowPos(hBtnCleanup, NULL, rcB.left, btnY, 0, 0, SWP_NOSIZE | SWP_NOZORDER);
+            }
             
             int currentX = w - marginX;
             HWND hBtnDelete = GetDlgItem(hWnd, IDC_BTN_STARTUP_DELETE);
@@ -2548,10 +2541,28 @@ INT_PTR MainWindow::HandleStartupMessage(HWND hWnd, UINT message, WPARAM wParam,
             }
         }
         return (INT_PTR)TRUE;
+    } else if (message == WM_STARTUP_CLEANUP_DONE) {
+        int cleaned = (int)wParam;
+        SetDlgItemTextW(hWnd, IDC_BTN_STARTUP_CLEANUP, L"파일 없는 항목 정리");
+        EnableWindow(GetDlgItem(hWnd, IDC_BTN_STARTUP_CLEANUP), TRUE);
+        PopulateStartupList(GetDlgItem(hWnd, IDC_LIST_STARTUP));
+        std::wstring msg = cleaned > 0
+            ? L"유효하지 않은 시작프로그램 " + std::to_wstring(cleaned) + L"개를 정리했습니다."
+            : L"정리할 항목이 없습니다.";
+        MessageBoxW(hWnd, msg.c_str(), L"알림", MB_OK | MB_ICONINFORMATION);
+        return (INT_PTR)TRUE;
     } else if (message == WM_COMMAND) {
         int wmId = LOWORD(wParam);
         HWND hList = GetDlgItem(hWnd, IDC_LIST_STARTUP);
-        if (wmId == IDC_BTN_STARTUP_REFRESH) {
+        if (wmId == IDC_BTN_STARTUP_CLEANUP) {
+            // 전체 스캔이라 UI가 멈추지 않게 백그라운드에서 실행
+            SetDlgItemTextW(hWnd, IDC_BTN_STARTUP_CLEANUP, L"정리 중...");
+            EnableWindow(GetDlgItem(hWnd, IDC_BTN_STARTUP_CLEANUP), FALSE);
+            std::thread([hWnd]() {
+                int cleaned = StartupMgr::cleanInvalidStartupItems();
+                PostMessageW(hWnd, WM_STARTUP_CLEANUP_DONE, (WPARAM)cleaned, 0);
+            }).detach();
+        } else if (wmId == IDC_BTN_STARTUP_REFRESH) {
             PopulateStartupList(hList);
         } else if (wmId == IDC_BTN_STARTUP_ENABLE || wmId == IDC_BTN_STARTUP_DISABLE) {
             int sel = ListView_GetNextItem(hList, -1, LVNI_SELECTED);
