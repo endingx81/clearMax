@@ -72,7 +72,6 @@ BEGIN
     AUTOCHECKBOX    "프리페치 (Prefetch)", IDC_CHK_SYS_PREFETCH, 260, 40, 100, 10
     AUTOCHECKBOX    "휴지통 비우기", IDC_CHK_SYS_RECYCLEBIN, 260, 55, 100, 10
     AUTOCHECKBOX    "시스템 로그 파일", IDC_CHK_SYS_LOGS, 260, 70, 100, 10
-    AUTOCHECKBOX    "시작프로그램 (파일 없음)", IDC_CHK_SYS_STARTUP, 260, 85, 105, 10
 
     PUSHBUTTON      "정리 시작", IDC_BTN_CLEAN_ALL, 10, 118, 120, 20
     CONTROL         "", IDC_PROG_BROWSER, "msctls_progress32", WS_BORDER, 10, 250, 360, 15
@@ -111,7 +110,7 @@ BEGIN
     AUTOCHECKBOX    "파일/폴더 우클릭 시 'clearMax로 파쇄하기' 메뉴 추가", IDC_CHK_CONTEXT_MENU, 20, 85, 250, 10
 
     GROUPBOX        "프로그램 업데이트", IDC_STATIC, 10, 130, 360, 50
-    PUSHBUTTON      "업데이트 확인 (현재 v1.29)", IDC_BTN_CHECK_UPDATE, 20, 147, 140, 18
+    PUSHBUTTON      "업데이트 확인 (현재 v1.30)", IDC_BTN_CHECK_UPDATE, 20, 147, 140, 18
 END
 
 // Tab 6: Startup

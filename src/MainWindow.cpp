@@ -353,6 +353,19 @@ void MainWindow::OnTabChanged() {
         ShowWindow(tabs[i], (i == sel) ? SW_SHOW : SW_HIDE);
     }
 
+    if (sel == 4 && m_hTabStartup) {
+        // 시작 프로그램 탭을 열면 파일 없는 항목을 자동 정리
+        int cleaned = StartupMgr::cleanInvalidStartupItems();
+        HWND hList = GetDlgItem(m_hTabStartup, IDC_LIST_STARTUP);
+        if (hList) {
+            PopulateStartupList(hList);
+        }
+        if (cleaned > 0) {
+            std::wstring msg = L"유효하지 않은 시작프로그램 " + std::to_wstring(cleaned) + L"개를 정리했습니다.";
+            MessageBoxW(m_hWnd, msg.c_str(), L"알림", MB_OK | MB_ICONINFORMATION);
+        }
+    }
+
     if (sel == 0 && m_needProgRefreshOnTab && m_hTabPrograms) {
         m_needProgRefreshOnTab = false;
         ULONGLONG now = GetTickCount64();
@@ -1535,22 +1548,20 @@ INT_PTR MainWindow::HandleBrowserMessage(HWND hWnd, UINT message, WPARAM wParam,
         bool cleanPrefetch = (IsDlgButtonChecked(hWnd, IDC_CHK_SYS_PREFETCH) == BST_CHECKED);
         bool cleanRecycle = (IsDlgButtonChecked(hWnd, IDC_CHK_SYS_RECYCLEBIN) == BST_CHECKED);
         bool cleanLogs = (IsDlgButtonChecked(hWnd, IDC_CHK_SYS_LOGS) == BST_CHECKED);
-        bool cleanStartup = (IsDlgButtonChecked(hWnd, IDC_CHK_SYS_STARTUP) == BST_CHECKED);
 
-        if (browsers.empty() && dataTypes.empty() && !cleanTemp && !cleanPrefetch && !cleanRecycle && !cleanLogs && !cleanStartup) {
+        if (browsers.empty() && dataTypes.empty() && !cleanTemp && !cleanPrefetch && !cleanRecycle && !cleanLogs) {
             MessageBoxW(hWnd, L"최소 하나 이상의 최적화 항목을 선택해주세요.", L"알림", MB_OK | MB_ICONWARNING);
             return (INT_PTR)TRUE;
         }
 
         EnableWindow(GetDlgItem(hWnd, IDC_BTN_CLEAN_ALL), FALSE);
         
-        std::thread([this, hWnd, browsers, dataTypes, cleanTemp, cleanPrefetch, cleanRecycle, cleanLogs, cleanStartup]() {
+        std::thread([this, hWnd, browsers, dataTypes, cleanTemp, cleanPrefetch, cleanRecycle, cleanLogs]() {
             int taskCount = browsers.size();
             if (cleanTemp) taskCount++;
             if (cleanPrefetch) taskCount++;
             if (cleanRecycle) taskCount++;
             if (cleanLogs) taskCount++;
-            if (cleanStartup) taskCount++;
             
             if (taskCount == 0) return;
             
@@ -1581,24 +1592,12 @@ INT_PTR MainWindow::HandleBrowserMessage(HWND hWnd, UINT message, WPARAM wParam,
                 SystemCleaner::cleanSystemLogs(ShredPass::Pass_1, updateProgress);
                 currentTask++;
             }
-            int cleanedStartupCount = 0;
-            if (cleanStartup) {
-                cleanedStartupCount = StartupMgr::cleanInvalidStartupItems(updateProgress);
-                currentTask++;
-            }
-
             SendDlgItemMessage(hWnd, IDC_PROG_BROWSER, PBM_SETPOS, 100, 0);
             std::wstring doneMsg = L"최적화 작업이 완료되었습니다.";
-            if (cleanStartup) {
-                doneMsg += L"\n(유효하지 않은 시작프로그램 " + std::to_wstring(cleanedStartupCount) + L"개 정리 완료)";
-            }
             MessageBoxW(hWnd, doneMsg.c_str(), L"알림", MB_OK | MB_ICONINFORMATION);
             EnableWindow(GetDlgItem(hWnd, IDC_BTN_CLEAN_ALL), TRUE);
             SendDlgItemMessage(hWnd, IDC_PROG_BROWSER, PBM_SETPOS, 0, 0);
 
-            if (cleanStartup && m_hTabStartup) {
-                PostMessageW(m_hTabStartup, WM_COMMAND, MAKEWPARAM(IDC_BTN_STARTUP_REFRESH, 0), 0);
-            }
         }).detach();
     }
     return (INT_PTR)FALSE;
@@ -2450,7 +2449,7 @@ INT_PTR MainWindow::HandleSettingsMessage(HWND hWnd, UINT message, WPARAM wParam
                 MessageBoxW(hWnd, L"권한이 부족하여 메뉴를 추가/제거할 수 없습니다.", L"오류", MB_OK | MB_ICONERROR);
             }
         } else if (wmId == IDC_BTN_CHECK_UPDATE) {
-            AiOpenUpdater::CheckAndUpdateAsync(m_hWnd, L"clearmax", L"clearMax", L"1.29");
+            AiOpenUpdater::CheckAndUpdateAsync(m_hWnd, L"clearmax", L"clearMax", L"1.30");
         }
     }
     return (INT_PTR)FALSE;
