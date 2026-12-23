@@ -2436,7 +2436,7 @@ INT_PTR MainWindow::HandleSettingsMessage(HWND hWnd, UINT message, WPARAM wParam
                 MessageBoxW(hWnd, L"권한이 부족하여 메뉴를 추가/제거할 수 없습니다.", L"오류", MB_OK | MB_ICONERROR);
             }
         } else if (wmId == IDC_BTN_CHECK_UPDATE) {
-            AiOpenUpdater::CheckAndUpdateAsync(m_hWnd, L"clearmax", L"clearMax", L"1.32");
+            AiOpenUpdater::CheckAndUpdateAsync(m_hWnd, L"clearmax", L"clearMax", L"1.33");
         }
     }
     return (INT_PTR)FALSE;
@@ -2512,11 +2512,6 @@ INT_PTR MainWindow::HandleStartupMessage(HWND hWnd, UINT message, WPARAM wParam,
                 SetWindowPos(hBtnRefresh, NULL, rcB.left, btnY, 0, 0, SWP_NOSIZE | SWP_NOZORDER);
             }
 
-            HWND hBtnCleanup = GetDlgItem(hWnd, IDC_BTN_STARTUP_CLEANUP);
-            if (hBtnCleanup) {
-                RECT rcB; GetWindowRect(hBtnCleanup, &rcB); MapWindowPoints(HWND_DESKTOP, hWnd, (LPPOINT)&rcB, 2);
-                SetWindowPos(hBtnCleanup, NULL, rcB.left, btnY, 0, 0, SWP_NOSIZE | SWP_NOZORDER);
-            }
             
             int currentX = w - marginX;
             HWND hBtnDelete = GetDlgItem(hWnd, IDC_BTN_STARTUP_DELETE);
@@ -2543,7 +2538,7 @@ INT_PTR MainWindow::HandleStartupMessage(HWND hWnd, UINT message, WPARAM wParam,
         return (INT_PTR)TRUE;
     } else if (message == WM_STARTUP_CLEANUP_DONE) {
         int cleaned = (int)wParam;
-        SetDlgItemTextW(hWnd, IDC_BTN_STARTUP_CLEANUP, L"파일 없는 항목 정리");
+        SetDlgItemTextW(hWnd, IDC_BTN_STARTUP_CLEANUP, L"없는 항목 정리");
         EnableWindow(GetDlgItem(hWnd, IDC_BTN_STARTUP_CLEANUP), TRUE);
         PopulateStartupList(GetDlgItem(hWnd, IDC_LIST_STARTUP));
         std::wstring msg = cleaned > 0
