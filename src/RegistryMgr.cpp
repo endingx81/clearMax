@@ -490,6 +490,53 @@ bool RegistryMgr::uninstallStorePackage(const ProgramInfo& info,
     return true;
 }
 
+bool RegistryMgr::isUninstallerMissing(const ProgramInfo& info) {
+    if (!info.packageFullName.empty()) return false;
+    if (info.uninstallString.empty()) return true;
+
+    std::wstring exePath = info.uninstallString;
+    if (!exePath.empty() && exePath.front() == L'"') {
+        size_t endQuote = exePath.find(L'"', 1);
+        if (endQuote != std::wstring::npos) exePath = exePath.substr(1, endQuote - 1);
+    } else {
+        std::wstring lower = exePath;
+        std::transform(lower.begin(), lower.end(), lower.begin(), ::towlower);
+        size_t exeIdx = lower.find(L".exe");
+        if (exeIdx != std::wstring::npos) exePath = exePath.substr(0, exeIdx + 4);
+    }
+
+    std::wstring lowerExe = exePath;
+    std::transform(lowerExe.begin(), lowerExe.end(), lowerExe.begin(), ::towlower);
+    // 시스템 명령/경로 없는 명령은 윈도우가 처리하므로 없는 것으로 보지 않음
+    if (lowerExe.find(L"msiexec") != std::wstring::npos ||
+        lowerExe.find(L"rundll32") != std::wstring::npos ||
+        exePath.find(L'\\') == std::wstring::npos) {
+        return false;
+    }
+
+    wchar_t expanded[MAX_PATH];
+    if (ExpandEnvironmentStringsW(exePath.c_str(), expanded, MAX_PATH) == 0) return false;
+    std::error_code ec;
+    return !fs::exists(expanded, ec);
+}
+
+bool RegistryMgr::removeGhostEntry(const ProgramInfo& info) {
+    if (!info.packageFullName.empty() || info.registryKeyPath.empty()) return false;
+
+    SHDeleteKeyW(HKEY_LOCAL_MACHINE, info.registryKeyPath.c_str());
+    SHDeleteKeyW(HKEY_CURRENT_USER, info.registryKeyPath.c_str());
+
+    // 실제로 사라졌는지 확인
+    for (HKEY root : { HKEY_LOCAL_MACHINE, HKEY_CURRENT_USER }) {
+        HKEY hKey;
+        if (RegOpenKeyExW(root, info.registryKeyPath.c_str(), 0, KEY_READ, &hKey) == ERROR_SUCCESS) {
+            RegCloseKey(hKey);
+            return false;
+        }
+    }
+    return true;
+}
+
 bool RegistryMgr::uninstallProgram(const ProgramInfo& info, std::function<void()> onFinished) {
     if (info.uninstallString.empty()) return false;
     

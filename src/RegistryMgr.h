@@ -30,6 +30,12 @@ public:
     // 스토어(MSIX) 앱 삭제: PackageManager.RemovePackageAsync를 백그라운드에서 실행
     static bool uninstallStorePackage(const ProgramInfo& info,
         std::function<void(bool success, const std::wstring& error)> onFinished);
+
+    // 삭제 프로그램 파일이 실제로 없는지 (msiexec 등 시스템 명령은 false)
+    static bool isUninstallerMissing(const ProgramInfo& info);
+
+    // 파일 없이 레지스트리만 남은 유령 항목을 목록에서 제거
+    static bool removeGhostEntry(const ProgramInfo& info);
     
     // Force remove registry key and attempt to shred remaining files in install location
     static bool forceRemoveProgram(const ProgramInfo& info, bool& rebootRequired, bool& needSafeMode, std::wstring& outResolvedPath, std::vector<std::wstring>& outServices);

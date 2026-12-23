@@ -491,10 +491,28 @@ INT_PTR MainWindow::HandleProgramsMessage(HWND hWnd, UINT message, WPARAM wParam
                                         PostMessageW(hTab, WM_STORE_UNINSTALL_DONE, 0, (LPARAM)pRes);
                                     });
                             }
-                        } else {
-                            RegistryMgr::uninstallProgram(info, nullptr);
+                        } else if (RegistryMgr::isUninstallerMissing(info)) {
+                            // 파일 없이 레지스트리만 남은 항목: 목록에서만 제거
+                            std::wstring msg = L"'" + info.displayName + L"'은(는) 설치 파일이 없어 삭제 프로그램을 실행할 수 없습니다.\n목록에서 이 항목만 제거하시겠습니까?";
+                            if (MessageBoxW(hWnd, msg.c_str(), L"항목 제거", MB_YESNO | MB_ICONQUESTION) == IDYES) {
+                                if (RegistryMgr::removeGhostEntry(info)) {
+                                    PopulateProgramsList(hList);
+                                } else {
+                                    MessageBoxW(hWnd, L"항목을 제거하지 못했습니다.", L"오류", MB_OK | MB_ICONERROR);
+                                }
+                            }
+                        } else if (RegistryMgr::uninstallProgram(info, nullptr)) {
                             MessageBoxW(hWnd, L"삭제 관리자가 실행되었습니다.\n삭제가 완료되면 '확인'을 눌러 목록을 새로고침 하세요.", L"알림", MB_OK | MB_ICONINFORMATION);
                             PopulateProgramsList(hList);
+                        } else {
+                            std::wstring msg = L"삭제 프로그램을 실행하지 못했습니다.\n목록에서 '" + info.displayName + L"' 항목만 제거하시겠습니까?";
+                            if (MessageBoxW(hWnd, msg.c_str(), L"항목 제거", MB_YESNO | MB_ICONQUESTION) == IDYES) {
+                                if (RegistryMgr::removeGhostEntry(info)) {
+                                    PopulateProgramsList(hList);
+                                } else {
+                                    MessageBoxW(hWnd, L"항목을 제거하지 못했습니다.", L"오류", MB_OK | MB_ICONERROR);
+                                }
+                            }
                         }
                     } else if (wmId == IDC_BTN_FORCE_REMOVE) {
                         if (!info.packageFullName.empty()) {
@@ -2432,7 +2450,7 @@ INT_PTR MainWindow::HandleSettingsMessage(HWND hWnd, UINT message, WPARAM wParam
                 MessageBoxW(hWnd, L"권한이 부족하여 메뉴를 추가/제거할 수 없습니다.", L"오류", MB_OK | MB_ICONERROR);
             }
         } else if (wmId == IDC_BTN_CHECK_UPDATE) {
-            AiOpenUpdater::CheckAndUpdateAsync(m_hWnd, L"clearmax", L"clearMax", L"1.28");
+            AiOpenUpdater::CheckAndUpdateAsync(m_hWnd, L"clearmax", L"clearMax", L"1.29");
         }
     }
     return (INT_PTR)FALSE;
