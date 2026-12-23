@@ -473,6 +473,18 @@ bool RegistryMgr::uninstallStorePackage(const ProgramInfo& info,
         } catch (...) {
             error = L"알 수 없는 오류";
         }
+        try { winrt::uninit_apartment(); } catch (...) {}
+
+        // 진단용 로그: %TEMP%\clearmax-store.log
+        wchar_t tempPath[MAX_PATH];
+        if (GetTempPathW(MAX_PATH, tempPath) > 0) {
+            std::wofstream log(std::wstring(tempPath) + L"clearmax-store.log",
+                               std::ios::app);
+            if (log) {
+                log << L"RemovePackage " << packageFullName
+                    << (success ? L" -> OK" : L" -> FAIL: ") << error << L"\n";
+            }
+        }
         if (onFinished) onFinished(success, error);
     }).detach();
     return true;

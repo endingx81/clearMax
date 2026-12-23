@@ -475,7 +475,9 @@ INT_PTR MainWindow::HandleProgramsMessage(HWND hWnd, UINT message, WPARAM wParam
                 int realIndex = (int)lvi.lParam;
 
                 if (realIndex >= 0 && realIndex < (int)m_programs.size()) {
-                    const ProgramInfo& info = m_programs[realIndex];
+                    // 참조가 아닌 복사본 사용: 확인 창(MessageBox)이 닫힐 때
+                    // WM_ACTIVATE 새로고침이 m_programs를 교체해 참조가 무효가 될 수 있음
+                    const ProgramInfo info = m_programs[realIndex];
                     if (wmId == IDC_BTN_UNINSTALL) {
                         if (!info.packageFullName.empty()) {
                             // 스토어 앱은 삭제 창 없이 바로 지워지므로 먼저 확인
@@ -2430,7 +2432,7 @@ INT_PTR MainWindow::HandleSettingsMessage(HWND hWnd, UINT message, WPARAM wParam
                 MessageBoxW(hWnd, L"권한이 부족하여 메뉴를 추가/제거할 수 없습니다.", L"오류", MB_OK | MB_ICONERROR);
             }
         } else if (wmId == IDC_BTN_CHECK_UPDATE) {
-            AiOpenUpdater::CheckAndUpdateAsync(m_hWnd, L"clearmax", L"clearMax", L"1.27");
+            AiOpenUpdater::CheckAndUpdateAsync(m_hWnd, L"clearmax", L"clearMax", L"1.28");
         }
     }
     return (INT_PTR)FALSE;
