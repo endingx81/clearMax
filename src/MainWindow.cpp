@@ -2449,7 +2449,7 @@ INT_PTR MainWindow::HandleSettingsMessage(HWND hWnd, UINT message, WPARAM wParam
                 MessageBoxW(hWnd, L"권한이 부족하여 메뉴를 추가/제거할 수 없습니다.", L"오류", MB_OK | MB_ICONERROR);
             }
         } else if (wmId == IDC_BTN_CHECK_UPDATE) {
-            AiOpenUpdater::CheckAndUpdateAsync(m_hWnd, L"clearmax", L"clearMax", L"1.30");
+            AiOpenUpdater::CheckAndUpdateAsync(m_hWnd, L"clearmax", L"clearMax", L"1.31");
         }
     }
     return (INT_PTR)FALSE;
@@ -2908,6 +2908,13 @@ INT_PTR MainWindow::HandleAnalyzerMessage(HWND hWnd, UINT message, WPARAM wParam
 
         case WM_COMMAND: {
             int wmId = LOWORD(wParam);
+            if (wmId == IDC_BTN_ANALYZER_SCAN && m_analyzerScanning) {
+                // 스캔 중에는 같은 버튼이 중지 버튼
+                m_cancelAnalyzer = true;
+                SetDlgItemTextW(hWnd, IDC_BTN_ANALYZER_SCAN, L"중지 중...");
+                EnableWindow(GetDlgItem(hWnd, IDC_BTN_ANALYZER_SCAN), FALSE);
+                return (INT_PTR)TRUE;
+            }
             if (wmId == IDC_BTN_ANALYZER_SCAN) {
                 HWND hCombo = GetDlgItem(hWnd, IDC_CMB_ANALYZER_DRIVE);
                 int sel = SendMessageW(hCombo, CB_GETCURSEL, 0, 0);
@@ -2919,7 +2926,9 @@ INT_PTR MainWindow::HandleAnalyzerMessage(HWND hWnd, UINT message, WPARAM wParam
 
                     bool isMtp = IsMtpDevice(driveKey) || IsMtpDevice(rawDrive);
 
-                    EnableWindow(GetDlgItem(hWnd, IDC_BTN_ANALYZER_SCAN), FALSE);
+                    m_analyzerScanning = true;
+                    SetDlgItemTextW(hWnd, IDC_BTN_ANALYZER_SCAN, L"중지");
+                    EnableWindow(GetDlgItem(hWnd, IDC_BTN_ANALYZER_SCAN), TRUE);
                     EnableWindow(GetDlgItem(hWnd, IDC_CMB_ANALYZER_DRIVE), FALSE);
                     
                     m_cancelAnalyzer = false;
@@ -3148,7 +3157,9 @@ INT_PTR MainWindow::HandleAnalyzerMessage(HWND hWnd, UINT message, WPARAM wParam
                     }
                 }
 
-                EnableWindow(GetDlgItem(hWnd, IDC_BTN_ANALYZER_SCAN), FALSE);
+                m_analyzerScanning = true;
+                SetDlgItemTextW(hWnd, IDC_BTN_ANALYZER_SCAN, L"중지");
+                EnableWindow(GetDlgItem(hWnd, IDC_BTN_ANALYZER_SCAN), TRUE);
                 EnableWindow(GetDlgItem(hWnd, IDC_CMB_ANALYZER_DRIVE), FALSE);
                 
                 m_cancelAnalyzer = false;
@@ -3233,7 +3244,9 @@ INT_PTR MainWindow::HandleAnalyzerMessage(HWND hWnd, UINT message, WPARAM wParam
                 TreeView_Expand(hTree, hRoot, TVE_EXPAND);
                 InvalidateRect(hTree, NULL, FALSE);
             }
-            SetDlgItemTextW(hWnd, IDC_LBL_ANALYZER_PATH, L"스캔 완료");
+            SetDlgItemTextW(hWnd, IDC_LBL_ANALYZER_PATH, m_cancelAnalyzer ? L"스캔 중지됨" : L"스캔 완료");
+            m_analyzerScanning = false;
+            SetDlgItemTextW(hWnd, IDC_BTN_ANALYZER_SCAN, L"스캔");
             EnableWindow(GetDlgItem(hWnd, IDC_BTN_ANALYZER_SCAN), TRUE);
             EnableWindow(GetDlgItem(hWnd, IDC_CMB_ANALYZER_DRIVE), TRUE);
             return (INT_PTR)TRUE;
@@ -3369,13 +3382,46 @@ INT_PTR MainWindow::HandleAnalyzerMessage(HWND hWnd, UINT message, WPARAM wParam
                                     }
                                     temp = temp->parent;
                                 }
-                                ShowExplorerContextMenu(hWnd, fullPath, pt);
-                                
-                                if (GetFileAttributesW(fullPath.c_str()) == INVALID_FILE_ATTRIBUTES) {
-                                    if (m_spaceAnalyzer) {
-                                        m_spaceAnalyzer->removeNode(node);
+                                // 탐색기 셸 메뉴는 확장 프로그램들을 전부 로딩해
+                                // 스캔 중 심하게 버벅이므로 전용 메뉴만 사용
+                                bool pathExists = GetFileAttributesW(fullPath.c_str()) != INVALID_FILE_ATTRIBUTES;
+                                HMENU hMenu = CreatePopupMenu();
+                                AppendMenuW(hMenu, MF_STRING | (pathExists ? 0 : MF_GRAYED), 1,
+                                            node->isDir ? L"폴더 열기" : L"파일 위치 열기");
+                                AppendMenuW(hMenu, MF_STRING | ((pathExists && node->parent) ? 0 : MF_GRAYED), 2, L"삭제");
+                                int cmd = TrackPopupMenu(hMenu, TPM_RETURNCMD | TPM_RIGHTBUTTON | TPM_LEFTALIGN, pt.x, pt.y, 0, hWnd, nullptr);
+                                DestroyMenu(hMenu);
+
+                                if (cmd == 1) {
+                                    if (node->isDir) {
+                                        ShellExecuteW(NULL, L"explore", fullPath.c_str(), NULL, NULL, SW_SHOWNORMAL);
+                                    } else {
+                                        std::wstring args = L"/select,\"" + fullPath + L"\"";
+                                        ShellExecuteW(NULL, L"open", L"explorer.exe", args.c_str(), NULL, SW_SHOWNORMAL);
                                     }
-                                    TreeView_DeleteItem(hTree, hItem);
+                                } else if (cmd == 2) {
+                                    std::wstring msg = L"'" + node->name + (node->isDir ? L"' 폴더를 휴지통으로 삭제하시겠습니까?" : L"' 파일을 휴지통으로 삭제하시겠습니까?");
+                                    if (MessageBoxW(hWnd, msg.c_str(), L"삭제 확인", MB_YESNO | MB_ICONQUESTION) == IDYES) {
+                                        std::wstring from = fullPath;
+                                        from.push_back(L'\0');
+                                        from.push_back(L'\0');
+                                        SHFILEOPSTRUCTW op = {0};
+                                        op.hwnd = hWnd;
+                                        op.wFunc = FO_DELETE;
+                                        op.pFrom = from.c_str();
+                                        op.fFlags = FOF_ALLOWUNDO | FOF_NOCONFIRMATION | FOF_NOERRORUI;
+                                        int rc = SHFileOperationW(&op);
+                                        if (GetFileAttributesW(fullPath.c_str()) == INVALID_FILE_ATTRIBUTES) {
+                                            // 스캔 중에는 스캔 스레드가 노드를 참조할 수 있어
+                                            // 노드 해제는 하지 않고 트리 항목만 제거
+                                            if (!m_analyzerScanning && m_spaceAnalyzer) {
+                                                m_spaceAnalyzer->removeNode(node);
+                                            }
+                                            TreeView_DeleteItem(hTree, hItem);
+                                        } else if (rc != 0 || op.fAnyOperationsAborted) {
+                                            MessageBoxW(hWnd, L"삭제에 실패했습니다. 사용 중인 파일이 있는지 확인하세요.", L"오류", MB_OK | MB_ICONERROR);
+                                        }
+                                    }
                                 }
                             }
                         }

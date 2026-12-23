@@ -75,6 +75,7 @@ private:
     SpaceAnalyzer::SortMode m_analyzerSortMode = SpaceAnalyzer::SortMode::SizeDesc;
     DirNode* m_currentDirNode;
     std::atomic<bool> m_cancelAnalyzer;
+    bool m_analyzerScanning = false;
 
     // Window Procedures
     static INT_PTR CALLBACK MainDlgProc(HWND hWnd, UINT message, WPARAM wParam, LPARAM lParam);
