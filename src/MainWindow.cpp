@@ -26,6 +26,8 @@
 
 namespace fs = std::filesystem;
 
+static constexpr const wchar_t* kClearMaxVersion = L"1.40";
+
 static void ShowExplorerContextMenu(HWND hWnd, const std::wstring& path, POINT pt) {
     ITEMIDLIST* pidl = nullptr;
     HRESULT hr = SHParseDisplayName(path.c_str(), nullptr, &pidl, 0, nullptr);
@@ -2427,6 +2429,7 @@ INT_PTR CALLBACK MainWindow::SettingsDlgProc(HWND hWnd, UINT message, WPARAM wPa
         } else {
             CheckDlgButton(hWnd, IDC_CHK_CONTEXT_MENU, BST_UNCHECKED);
         }
+        SetDlgItemTextW(hWnd, IDC_BTN_CHECK_UPDATE, (std::wstring(L"업데이트 확인 (현재 v") + kClearMaxVersion + L")").c_str());
         ClearMaxStyle::Apply(hWnd);
         
         return (INT_PTR)TRUE;
@@ -2451,7 +2454,7 @@ INT_PTR MainWindow::HandleSettingsMessage(HWND hWnd, UINT message, WPARAM wParam
                 MessageBoxW(hWnd, L"권한이 부족하여 메뉴를 추가/제거할 수 없습니다.", L"오류", MB_OK | MB_ICONERROR);
             }
         } else if (wmId == IDC_BTN_CHECK_UPDATE) {
-            AiOpenUpdater::CheckAndUpdateAsync(m_hWnd, L"clearmax", L"clearMax", L"1.39");
+            AiOpenUpdater::CheckAndUpdateAsync(m_hWnd, L"clearmax", L"clearMax", kClearMaxVersion);
         }
     }
     return (INT_PTR)FALSE;
