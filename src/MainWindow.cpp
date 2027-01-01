@@ -26,7 +26,7 @@
 
 namespace fs = std::filesystem;
 
-static constexpr const wchar_t* kClearMaxVersion = L"1.42";
+static constexpr const wchar_t* kClearMaxVersion = L"1.43";
 
 static void ShowExplorerContextMenu(HWND hWnd, const std::wstring& path, POINT pt) {
     ITEMIDLIST* pidl = nullptr;
@@ -1651,7 +1651,7 @@ INT_PTR CALLBACK MainWindow::RecoveryDlgProc(HWND hWnd, UINT message, WPARAM wPa
                             }
                         } else {
                             // Folder
-                            pNMTVCD->clrText = RGB(0, 0, 0); // Black
+                            pNMTVCD->clrText = RGB(31, 41, 55); // #1F2937
                         }
                         return CDRF_DODEFAULT;
                     }
@@ -3359,13 +3359,13 @@ INT_PTR MainWindow::HandleAnalyzerMessage(HWND hWnd, UINT message, WPARAM wParam
                                     double pct = (double)node->size / totalSize;
                                     RECT rcBar = rcItem;
                                     rcBar.right = rcItem.left + (LONG)((rcClient.right - rcItem.left) * pct);
-                                    HBRUSH hBrush = CreateSolidBrush(RGB(255, 235, 155));
+                                    HBRUSH hBrush = CreateSolidBrush(RGB(219, 234, 254));
                                     FillRect(hdc, &rcBar, hBrush);
                                     DeleteObject(hBrush);
                                 }
                                 
                                 SetBkMode(hdc, TRANSPARENT);
-                                SetTextColor(hdc, isSelected ? GetSysColor(COLOR_HIGHLIGHTTEXT) : GetSysColor(COLOR_WINDOWTEXT));
+                                SetTextColor(hdc, isSelected ? GetSysColor(COLOR_HIGHLIGHTTEXT) : RGB(31, 41, 55));
                                 
                                 std::wstring sizeStr = FormatSizeStr(node->size);
                                 RECT rcSize = rcItem;

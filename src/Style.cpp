@@ -3,6 +3,7 @@
 #include <uxtheme.h>
 #include <gdiplus.h>
 #include <string>
+#include <windowsx.h>
 #include <vector>
 
 #pragma comment(lib, "gdiplus.lib")
@@ -13,23 +14,27 @@ const wchar_t* kAppliedProp = L"ClearMaxStyleApplied";
 const wchar_t* kDefProp = L"ClearMaxStyleDefault";
 const wchar_t* kSubclassProp = L"ClearMaxStyleSubclassed";
 const wchar_t* kDefIdProp = L"ClearMaxStyleDefId";
+const wchar_t* kHotBtnProp = L"ClearMaxStyleHotBtn";
 
-// 색 규칙 (2027-01-01 사용자 확정):
-// - 배경/리스트 내용/입력칸: 흰색
-// - 탭 버튼/스크롤/콤보박스/헤더/그룹박스/진행바 트랙/비활성: 밝은 회색
-// v1.39의 #EEF1F5/#F7F8FA는 흰색과 구분이 안 돼 "적용 안 됐다"는 실기 지적을 받았다.
-// 테마가 덮어 그리는 요소(탭/스크롤바/콤보/헤더)는 서브클래스에서 직접 그린다.
+// 디자인 규칙 (2027-01-01 사용자 확정, v1.43):
+// 색만 밝게 하는 방식은 부족하다("이거 다 까망잖아, 2번째처럼 디자인을 해야지").
+// tailremote 패널 카드 언어로 그린다: 흰 배경 위 흰 카드 + 옅은 테두리(#E5E7EB)
+// + 부드러운 그림자 + 둥근 모서리, 섹션 제목은 작은 회색 글자, 본문은 순검정이
+// 아닌 짙은 회색(#1F2937), 체크박스는 파란색, 버튼은 흰 알약형(주요 버튼 파랑).
+// 회색 면으로 채우지 않는다. 테마가 덮어 그리는 요소는 서브클래스에서 직접 그린다.
 const COLORREF kWhite = RGB(255, 255, 255);
-const COLORREF kLightGray = RGB(244, 245, 247);    // #F4F5F7 기본 밝은 회색
-const COLORREF kLightGraySel = RGB(233, 235, 239); // #E9EBEF 선택 탭
-const COLORREF kLightGrayHot = RGB(238, 240, 243); // #EEF0F3 탭 호버
-const COLORREF kBorder = RGB(221, 224, 229);       // #DDE0E5
-const COLORREF kThumb = RGB(214, 218, 224);        // #D6DAE0 스크롤 썸
-const COLORREF kThumbPressed = RGB(194, 200, 208); // #C2C8D0
-const COLORREF kText = RGB(24, 27, 33);
-const COLORREF kTextSub = RGB(58, 65, 76);
-const COLORREF kTextDisabled = RGB(154, 161, 171);
-const COLORREF kAccent = RGB(52, 124, 243);
+const COLORREF kLightGray = RGB(249, 250, 251);    // #F9FAFB 아주 옅은 면(호버/비활성)
+const COLORREF kLightGraySel = RGB(239, 246, 255); // #EFF6FF 선택 탭 옅은 파랑
+const COLORREF kLightGrayHot = RGB(249, 250, 251); // #F9FAFB 탭 호버
+const COLORREF kBorder = RGB(229, 231, 235);       // #E5E7EB 카드 테두리
+const COLORREF kBorderStrong = RGB(209, 213, 219); // #D1D5DB 체크박스/버튼 테두리
+const COLORREF kThumb = RGB(209, 213, 219);        // #D1D5DB 스크롤 썸
+const COLORREF kThumbPressed = RGB(156, 163, 175); // #9CA3AF
+const COLORREF kText = RGB(31, 41, 55);            // #1F2937 본문
+const COLORREF kTextSub = RGB(107, 114, 128);      // #6B7280 보조/섹션 제목
+const COLORREF kTextDisabled = RGB(156, 163, 175); // #9CA3AF
+const COLORREF kAccent = RGB(47, 111, 237);        // 파란 주요 색
+const COLORREF kAccentPressed = RGB(37, 99, 205);
 
 HBRUSH BrushFor(COLORREF color) {
     static HBRUSH white = CreateSolidBrush(kWhite);
@@ -40,7 +45,6 @@ HBRUSH BrushFor(COLORREF color) {
     return light;
 }
 HBRUSH WhiteBrush() { return BrushFor(kWhite); }
-HBRUSH LightGrayBrush() { return BrushFor(kLightGray); }
 
 bool ClassIs(HWND hWnd, const wchar_t* name) {
     wchar_t cls[64] = {};
@@ -55,21 +59,6 @@ bool IsPushButton(HWND hWnd) {
 bool IsGroupBox(HWND hWnd) {
     if (!ClassIs(hWnd, L"Button")) return false;
     return (GetWindowLongPtrW(hWnd, GWL_STYLE) & BS_TYPEMASK) == BS_GROUPBOX;
-}
-
-// 컨트롤 중심이 같은 부모의 그룹박스 안에 있는지 (라벨/체크박스 배경색 결정용)
-bool InsideGroupBox(HWND hWnd) {
-    HWND parent = GetParent(hWnd);
-    if (!parent || IsGroupBox(hWnd)) return false;
-    RECT rc;
-    if (!GetWindowRect(hWnd, &rc)) return false;
-    POINT center{(rc.left + rc.right) / 2, (rc.top + rc.bottom) / 2};
-    for (HWND child = GetWindow(parent, GW_CHILD); child; child = GetWindow(child, GW_HWNDNEXT)) {
-        if (child == hWnd || !IsGroupBox(child)) continue;
-        RECT grc;
-        if (GetWindowRect(child, &grc) && PtInRect(&grc, center)) return true;
-    }
-    return false;
 }
 
 void FillColor(HDC dc, const RECT& rc, COLORREF color) {
@@ -106,6 +95,57 @@ void RoundedRect(HDC dc, const RECT& rc, float radius, COLORREF fill, COLORREF b
     g.DrawPath(&pen, &path);
 }
 
+void RoundedRectAlpha(HDC dc, const RECT& rc, float radius, BYTE alpha, COLORREF fill) {
+    Gdiplus::Graphics g(dc);
+    g.SetSmoothingMode(Gdiplus::SmoothingModeAntiAlias);
+    g.SetPixelOffsetMode(Gdiplus::PixelOffsetModeHalf);
+    float x = (float)rc.left + 0.5f, y = (float)rc.top + 0.5f;
+    float w = (float)(rc.right - rc.left) - 1.0f, h = (float)(rc.bottom - rc.top) - 1.0f;
+    if (w <= 0 || h <= 0) return;
+    float d = radius * 2.0f;
+    if (d > h) d = h;
+    if (d > w) d = w;
+    Gdiplus::GraphicsPath path;
+    path.AddArc(x, y, d, d, 180, 90);
+    path.AddArc(x + w - d, y, d, d, 270, 90);
+    path.AddArc(x + w - d, y + h - d, d, d, 0, 90);
+    path.AddArc(x, y + h - d, d, d, 90, 90);
+    path.CloseFigure();
+    Gdiplus::SolidBrush brush(Gdiplus::Color(alpha, GetRValue(fill), GetGValue(fill), GetBValue(fill)));
+    g.FillPath(&brush, &path);
+}
+
+// 흰 카드: 부드러운 그림자(아래로 번지는 반투명 층) + 흰 채움 + 옅은 테두리.
+void DrawCard(HDC dc, const RECT& rc, float radius) {
+    RECT shadow = rc;
+    OffsetRect(&shadow, 0, 3);
+    RoundedRectAlpha(dc, shadow, radius, 12, RGB(17, 24, 39));
+    shadow = rc;
+    OffsetRect(&shadow, 0, 1);
+    RoundedRectAlpha(dc, shadow, radius, 16, RGB(17, 24, 39));
+    RoundedRect(dc, rc, radius, kWhite, kBorder);
+}
+
+void RoundedStroke(HDC dc, const RECT& rc, float radius, COLORREF border, float width) {
+    Gdiplus::Graphics g(dc);
+    g.SetSmoothingMode(Gdiplus::SmoothingModeAntiAlias);
+    g.SetPixelOffsetMode(Gdiplus::PixelOffsetModeHalf);
+    float x = (float)rc.left + 0.5f, y = (float)rc.top + 0.5f;
+    float w = (float)(rc.right - rc.left) - 1.0f, h = (float)(rc.bottom - rc.top) - 1.0f;
+    if (w <= 0 || h <= 0) return;
+    float d = radius * 2.0f;
+    if (d > h) d = h;
+    if (d > w) d = w;
+    Gdiplus::GraphicsPath path;
+    path.AddArc(x, y, d, d, 180, 90);
+    path.AddArc(x + w - d, y, d, d, 270, 90);
+    path.AddArc(x + w - d, y + h - d, d, d, 0, 90);
+    path.AddArc(x, y + h - d, d, d, 90, 90);
+    path.CloseFigure();
+    Gdiplus::Pen pen(Gdiplus::Color(255, GetRValue(border), GetGValue(border), GetBValue(border)), width);
+    g.DrawPath(&pen, &path);
+}
+
 HGDIOBJ SelectControlFont(HDC dc, HWND hWnd) {
     HFONT font = (HFONT)SendMessageW(hWnd, WM_GETFONT, 0, 0);
     return font ? SelectObject(dc, font) : nullptr;
@@ -116,6 +156,22 @@ void DrawLabel(HDC dc, HWND hWnd, const wchar_t* text, RECT rc, UINT format, COL
     SetTextColor(dc, color);
     DrawTextW(dc, text, -1, &rc, format | DT_SINGLELINE | DT_END_ELLIPSIS);
     if (oldFont) SelectObject(dc, oldFont);
+}
+
+void DrawLabelBold(HDC dc, HWND hWnd, const wchar_t* text, RECT rc, UINT format, COLORREF color) {
+    HFONT font = (HFONT)SendMessageW(hWnd, WM_GETFONT, 0, 0);
+    LOGFONTW lf{};
+    HFONT bold = nullptr;
+    if (font && GetObjectW(font, sizeof(lf), &lf)) {
+        lf.lfWeight = FW_SEMIBOLD;
+        bold = CreateFontIndirectW(&lf);
+    }
+    HGDIOBJ oldFont = bold ? SelectObject(dc, bold) : SelectControlFont(dc, hWnd);
+    SetBkMode(dc, TRANSPARENT);
+    SetTextColor(dc, color);
+    DrawTextW(dc, text, -1, &rc, format | DT_SINGLELINE | DT_END_ELLIPSIS);
+    if (oldFont) SelectObject(dc, oldFont);
+    if (bold) DeleteObject(bold);
 }
 
 // 클라이언트 영역 더블 버퍼링 페인트: 메모리 DC에 완성한 뒤 무효 영역만 복사한다.
@@ -159,62 +215,55 @@ LRESULT CALLBACK ButtonSubclassProc(HWND hWnd, UINT msg, WPARAM wParam, LPARAM l
         } else if (type == BS_PUSHBUTTON) RemovePropW(hWnd, kDefProp);
         wParam = (WPARAM)(((LONG_PTR)wParam & ~BS_TYPEMASK) | BS_OWNERDRAW);
     }
+    if (msg == WM_MOUSEMOVE || msg == WM_MOUSELEAVE) {
+        bool hot = msg == WM_MOUSEMOVE;
+        if (hot) {
+            TRACKMOUSEEVENT tme{sizeof(tme), TME_LEAVE, hWnd, 0};
+            TrackMouseEvent(&tme);
+        }
+        if ((GetPropW(hWnd, kHotBtnProp) != nullptr) != hot) {
+            if (hot) SetPropW(hWnd, kHotBtnProp, (HANDLE)1);
+            else RemovePropW(hWnd, kHotBtnProp);
+            InvalidateRect(hWnd, nullptr, FALSE);
+        }
+    }
     if (msg == WM_NCDESTROY) {
         RemoveWindowSubclass(hWnd, ButtonSubclassProc, 1);
         RemovePropW(hWnd, kAppliedProp);
         RemovePropW(hWnd, kDefProp);
         RemovePropW(hWnd, kSubclassProp);
+        RemovePropW(hWnd, kHotBtnProp);
     }
     return DefSubclassProc(hWnd, msg, wParam, lParam);
 }
 
-// 탭: 테마가 배경 지우기 색을 덮어 그리므로 스트립과 탭 버튼을 직접 그린다.
+// 탭: 회색 스트립 대신 알약(세그먼트)형으로 직접 그린다. 선택 탭은 옅은 파랑+파란 글자.
+const wchar_t* kHotProp = L"ClearMaxStyleHotTab";
 void PaintTab(HWND hWnd, HDC dc, const RECT& rc) {
     FillColor(dc, rc, kWhite);
-    RECT disp = rc;
-    TabCtrl_AdjustRect(hWnd, FALSE, &disp);
-    RECT strip{rc.left, rc.top, rc.right, disp.top};
-    FillColor(dc, strip, kLightGray);
-    // 페이지 프레임 테두리
-    RECT frame{disp.left - 1, disp.top - 1, disp.right + 1, disp.bottom + 1};
-    FrameColor(dc, frame, kBorder);
-
     int count = TabCtrl_GetItemCount(hWnd);
     int sel = TabCtrl_GetCurSel(hWnd);
-    int hot = -1;
+    int hot = (int)(INT_PTR)GetPropW(hWnd, kHotProp) - 1;
     for (int i = 0; i < count; ++i) {
         RECT item;
         if (!TabCtrl_GetItemRect(hWnd, i, &item)) continue;
-        COLORREF fill = (i == sel) ? kLightGraySel : (i == hot ? kLightGrayHot : kLightGray);
-        FillColor(dc, item, fill);
-        // 좌/상/우 테두리, 선택 탭은 아래 테두리를 지워 페이지와 이어 보이게 한다
-        RECT line = item;
-        line.right = line.left + 1;
-        FillColor(dc, line, kBorder);
-        line = item;
-        line.left = line.right - 1;
-        FillColor(dc, line, kBorder);
-        line = item;
-        line.bottom = line.top + 1;
-        FillColor(dc, line, kBorder);
-        if (i != sel) {
-            line = item;
-            line.top = line.bottom - 1;
-            FillColor(dc, line, kBorder);
-        }
+        RECT pill = item;
+        InflateRect(&pill, -2, -3);
+        float radius = (float)(pill.bottom - pill.top) / 2.0f;
+        if (i == sel) RoundedRect(dc, pill, radius, kLightGraySel, kLightGraySel);
+        else if (i == hot) RoundedRect(dc, pill, radius, kLightGrayHot, kLightGrayHot);
         wchar_t text[128] = {};
         TCITEMW tie{};
         tie.mask = TCIF_TEXT;
         tie.pszText = text;
         tie.cchTextMax = 128;
         TabCtrl_GetItem(hWnd, i, &tie);
-        DrawLabel(dc, hWnd, text, item, DT_CENTER | DT_VCENTER,
-                  (i == sel) ? kText : kTextSub);
+        if (i == sel) DrawLabelBold(dc, hWnd, text, pill, DT_CENTER | DT_VCENTER, kAccent);
+        else DrawLabel(dc, hWnd, text, pill, DT_CENTER | DT_VCENTER, kTextSub);
         if (i == sel && GetFocus() == hWnd) {
-            RECT focus = item;
-            InflateRect(&focus, -3, -3);
-            SetTextColor(dc, kAccent);
-            DrawFocusRect(dc, &focus);
+            RECT focus = pill;
+            InflateRect(&focus, 1, 1);
+            RoundedStroke(dc, focus, radius + 1.0f, kAccent, 1.0f);
         }
     }
 }
@@ -225,16 +274,31 @@ LRESULT CALLBACK TabSubclassProc(HWND hWnd, UINT msg, WPARAM wParam, LPARAM lPar
         PaintClient(hWnd, [&](HDC dc, const RECT& rc) { PaintTab(hWnd, dc, rc); });
         return 0;
     }
+    if (msg == WM_MOUSEMOVE || msg == WM_MOUSELEAVE) {
+        int hot = -1;
+        if (msg == WM_MOUSEMOVE) {
+            TCHITTESTINFO ht{};
+            ht.pt = {GET_X_LPARAM(lParam), GET_Y_LPARAM(lParam)};
+            hot = TabCtrl_HitTest(hWnd, &ht);
+            TRACKMOUSEEVENT tme{sizeof(tme), TME_LEAVE, hWnd, 0};
+            TrackMouseEvent(&tme);
+        }
+        if ((int)(INT_PTR)GetPropW(hWnd, kHotProp) - 1 != hot) {
+            SetPropW(hWnd, kHotProp, (HANDLE)(INT_PTR)(hot + 1));
+            InvalidateRect(hWnd, nullptr, FALSE);
+        }
+    }
     if (msg == WM_NCDESTROY) {
         RemoveWindowSubclass(hWnd, TabSubclassProc, 2);
         RemovePropW(hWnd, kSubclassProp);
+        RemovePropW(hWnd, kHotProp);
     }
     return DefSubclassProc(hWnd, msg, wParam, lParam);
 }
 
-// 리스트 헤더 행: 밝은 회색으로 직접 그린다 (정렬 화살표 유지).
+// 리스트 헤더 행: 흰 카드 안쪽, 작은 회색 글자로 직접 그린다 (정렬 화살표 유지).
 void PaintHeader(HWND hWnd, HDC dc, const RECT& rc) {
-    FillColor(dc, rc, kLightGray);
+    FillColor(dc, rc, kWhite);
     int count = Header_GetItemCount(hWnd);
     for (int i = 0; i < count; ++i) {
         RECT item;
@@ -253,7 +317,7 @@ void PaintHeader(HWND hWnd, HDC dc, const RECT& rc) {
         else if (hdi.fmt & HDF_RIGHT) format = DT_RIGHT | DT_VCENTER;
         bool sorted = (hdi.fmt & (HDF_SORTUP | HDF_SORTDOWN)) != 0;
         if (sorted) textRc.right -= 14;
-        DrawLabel(dc, hWnd, text, textRc, format, kText);
+        DrawLabel(dc, hWnd, text, textRc, format, kTextSub);
         if (sorted) {
             int cx = item.right - 10;
             int cy = (item.top + item.bottom) / 2;
@@ -273,7 +337,7 @@ void PaintHeader(HWND hWnd, HDC dc, const RECT& rc) {
             DeleteObject(brush);
             DeleteObject(pen);
         }
-        RECT sep{item.right - 1, item.top + 3, item.right, item.bottom - 3};
+        RECT sep{item.right - 1, item.top + 5, item.right, item.bottom - 5};
         FillColor(dc, sep, kBorder);
     }
     RECT bottom{rc.left, rc.bottom - 1, rc.right, rc.bottom};
@@ -293,15 +357,17 @@ LRESULT CALLBACK HeaderSubclassProc(HWND hWnd, UINT msg, WPARAM wParam, LPARAM l
     return DefSubclassProc(hWnd, msg, wParam, lParam);
 }
 
-// 콤보박스(닫힌 상태): 밝은 회색으로 직접 그린다. 드롭다운 목록은 WM_CTLCOLORLISTBOX.
+// 콤보박스(닫힌 상태): 흰색 둥근 입력칸으로 직접 그린다. 드롭다운 목록은 WM_CTLCOLORLISTBOX.
 void PaintCombo(HWND hWnd, HDC dc, const RECT& rc) {
     FillColor(dc, rc, kWhite);
     bool enabled = IsWindowEnabled(hWnd) != FALSE;
     bool open = SendMessageW(hWnd, CB_GETDROPPEDSTATE, 0, 0) != 0;
     bool focused = GetFocus() == hWnd;
-    COLORREF fill = enabled ? kLightGray : RGB(244, 245, 247);
-    COLORREF border = (focused || open) ? kAccent : kBorder;
-    RoundedRect(dc, rc, 4.0f, fill, border);
+    COLORREF fill = enabled ? kWhite : kLightGray;
+    COLORREF border = (focused || open) ? kAccent : kBorderStrong;
+    RECT box = rc;
+    InflateRect(&box, -1, -1);
+    RoundedRect(dc, box, 8.0f, fill, border);
 
     wchar_t text[512] = {};
     int sel = (int)SendMessageW(hWnd, CB_GETCURSEL, 0, 0);
@@ -311,7 +377,7 @@ void PaintCombo(HWND hWnd, HDC dc, const RECT& rc) {
     }
     if (!text[0]) GetWindowTextW(hWnd, text, 512);
     int btnW = GetSystemMetrics(SM_CXVSCROLL);
-    RECT textRc{rc.left + 6, rc.top, rc.right - btnW - 2, rc.bottom};
+    RECT textRc{rc.left + 10, rc.top, rc.right - btnW - 2, rc.bottom};
     DrawLabel(dc, hWnd, text, textRc, DT_LEFT | DT_VCENTER,
               enabled ? kText : kTextDisabled);
     // 드롭다운 셰브론
@@ -323,12 +389,7 @@ void PaintCombo(HWND hWnd, HDC dc, const RECT& rc) {
     Polyline(dc, pts, 3);
     SelectObject(dc, oldPen);
     DeleteObject(pen);
-    if (focused && enabled) {
-        RECT focus = rc;
-        InflateRect(&focus, -3, -3);
-        SetTextColor(dc, kAccent);
-        DrawFocusRect(dc, &focus);
-    }
+    (void)focused;
 }
 LRESULT CALLBACK ComboSubclassProc(HWND hWnd, UINT msg, WPARAM wParam, LPARAM lParam,
                                    UINT_PTR, DWORD_PTR) {
@@ -362,25 +423,33 @@ LRESULT CALLBACK ComboSubclassProc(HWND hWnd, UINT msg, WPARAM wParam, LPARAM lP
     return result;
 }
 
-// 그룹박스: 내부를 밝은 회색 카드로 그린다. 캡션 배경은 흰색으로 유지한다.
+// 그룹박스: 회색 채움 대신 흰 카드(옅은 테두리+그림자+둥근 모서리)로 그리고,
+// 섹션 제목은 카드 위에 작은 회색 글자로 둔다 (tailremote 카드).
 void PaintGroupBox(HWND hWnd, HDC dc, const RECT& rc) {
     FillColor(dc, rc, kWhite);
     wchar_t text[256] = {};
     GetWindowTextW(hWnd, text, 256);
-    HGDIOBJ oldFont = SelectControlFont(dc, hWnd);
-    SIZE textSize{};
-    GetTextExtentPoint32W(dc, text, lstrlenW(text), &textSize);
-    if (oldFont) SelectObject(dc, oldFont);
-    int borderTop = textSize.cy / 2;
-    RECT box{rc.left, rc.top + borderTop, rc.right, rc.bottom};
-    RoundedRect(dc, box, 6.0f, kLightGray, kBorder);
-    if (text[0]) {
-        RECT cap{rc.left + 6, rc.top, rc.left + 6 + textSize.cx + 8, rc.top + textSize.cy};
-        FillColor(dc, cap, kWhite);
-        RECT textRc{rc.left + 10, rc.top, cap.right, cap.bottom};
-        DrawLabel(dc, hWnd, text, textRc, DT_LEFT | DT_VCENTER,
-                  IsWindowEnabled(hWnd) ? kText : kTextDisabled);
+    // 제목은 본문보다 작게: 컨트롤 폰트를 90%로 줄인 회색 글자
+    HFONT font = (HFONT)SendMessageW(hWnd, WM_GETFONT, 0, 0);
+    LOGFONTW lf{};
+    HFONT smallFont = nullptr;
+    int titleH = 16;
+    if (font && GetObjectW(font, sizeof(lf), &lf)) {
+        titleH = lf.lfHeight < 0 ? -lf.lfHeight + 3 : lf.lfHeight + 3;
+        lf.lfHeight = (LONG)(lf.lfHeight * 0.92);
+        smallFont = CreateFontIndirectW(&lf);
     }
+    RECT card{rc.left + 1, rc.top + titleH + 2, rc.right - 2, rc.bottom - 3};
+    if (card.bottom > card.top + 8) DrawCard(dc, card, 12.0f);
+    if (text[0]) {
+        HGDIOBJ oldFont = smallFont ? SelectObject(dc, smallFont) : SelectControlFont(dc, hWnd);
+        SetBkMode(dc, TRANSPARENT);
+        SetTextColor(dc, IsWindowEnabled(hWnd) ? kTextSub : kTextDisabled);
+        RECT textRc{rc.left + 4, rc.top, rc.right - 4, rc.top + titleH};
+        DrawTextW(dc, text, -1, &textRc, DT_LEFT | DT_VCENTER | DT_SINGLELINE | DT_END_ELLIPSIS);
+        if (oldFont) SelectObject(dc, oldFont);
+    }
+    if (smallFont) DeleteObject(smallFont);
 }
 LRESULT CALLBACK GroupBoxSubclassProc(HWND hWnd, UINT msg, WPARAM wParam, LPARAM lParam,
                                       UINT_PTR, DWORD_PTR) {
@@ -396,21 +465,25 @@ LRESULT CALLBACK GroupBoxSubclassProc(HWND hWnd, UINT msg, WPARAM wParam, LPARAM
     return DefSubclassProc(hWnd, msg, wParam, lParam);
 }
 
-// 진행바: 트랙 밝은 회색, 채움 파랑.
+// 진행바: 알약 트랙(아주 옅은 회색), 채움 파랑.
 void PaintProgress(HWND hWnd, HDC dc, const RECT& rc) {
     FillColor(dc, rc, kWhite);
-    RoundedRect(dc, rc, 4.0f, kLightGray, kBorder);
+    RECT track = rc;
+    InflateRect(&track, -1, -2);
+    float trackRadius = (float)(track.bottom - track.top) / 2.0f;
+    RoundedRect(dc, track, trackRadius, RGB(243, 244, 246), RGB(243, 244, 246));
     PBRANGE range{};
     SendMessageW(hWnd, PBM_GETRANGE, 0, (LPARAM)&range);
     int pos = (int)SendMessageW(hWnd, PBM_GETPOS, 0, 0);
     int span = range.iHigh - range.iLow;
     if (span > 0 && pos > range.iLow) {
-        int innerW = (rc.right - rc.left) - 2;
+        int innerW = (track.right - track.left);
         int fillW = innerW * (pos - range.iLow) / span;
         if (fillW > 0) {
-            RECT fill{rc.left + 1, rc.top + 1, rc.left + 1 + fillW, rc.bottom - 1};
+            if (fillW < track.bottom - track.top) fillW = track.bottom - track.top;
+            RECT fill{track.left, track.top, track.left + fillW, track.bottom};
             COLORREF color = IsWindowEnabled(hWnd) ? kAccent : kThumb;
-            RoundedRect(dc, fill, 3.0f, color, color);
+            RoundedRect(dc, fill, trackRadius, color, color);
         }
     }
 }
@@ -441,7 +514,7 @@ void DrawArrow(HDC dc, const RECT& rc, int dir, bool enabled) {
     else if (dir == 1) { pts[0] = {cx - 4, cy - 2}; pts[1] = {cx + 4, cy - 2}; pts[2] = {cx, cy + 3}; }
     else if (dir == 2) { pts[0] = {cx + 2, cy - 4}; pts[1] = {cx + 2, cy + 4}; pts[2] = {cx - 3, cy}; }
     else { pts[0] = {cx - 2, cy - 4}; pts[1] = {cx - 2, cy + 4}; pts[2] = {cx + 3, cy}; }
-    COLORREF color = enabled ? RGB(107, 114, 128) : kBorder;
+    COLORREF color = enabled ? kTextDisabled : kBorder;
     HBRUSH brush = CreateSolidBrush(color);
     HPEN pen = CreatePen(PS_SOLID, 1, color);
     HGDIOBJ oldBrush = SelectObject(dc, brush);
@@ -454,7 +527,7 @@ void DrawArrow(HDC dc, const RECT& rc, int dir, bool enabled) {
 }
 
 void PaintScrollBar(HDC dc, const RECT& bar, const SCROLLBARINFO& sbi, bool vertical) {
-    FillColor(dc, bar, kLightGray);
+    FillColor(dc, bar, kWhite);
     int arrow = sbi.dxyLineButton;
     if (arrow <= 0) arrow = vertical ? GetSystemMetrics(SM_CYVSCROLL)
                                      : GetSystemMetrics(SM_CXHSCROLL);
@@ -530,7 +603,7 @@ void PaintNonClient(HWND hWnd) {
     if (hasV && hasH) {
         RECT corner{vInfo.rcScrollBar.left - wr.left, hInfo.rcScrollBar.top - wr.top,
                     vInfo.rcScrollBar.right - wr.left, hInfo.rcScrollBar.bottom - wr.top};
-        FillColor(mem, corner, kLightGray);
+        FillColor(mem, corner, kWhite);
     }
     // 클라이언트 영역은 건드리지 않는다
     ExcludeClipRect(dc, clientInWindow.left, clientInWindow.top,
@@ -559,6 +632,127 @@ LRESULT CALLBACK ScrollSubclassProc(HWND hWnd, UINT msg, WPARAM wParam, LPARAM l
     return DefSubclassProc(hWnd, msg, wParam, lParam);
 }
 
+bool IsCheckOrRadio(HWND hWnd) {
+    if (!ClassIs(hWnd, L"Button")) return false;
+    LONG_PTR type = GetWindowLongPtrW(hWnd, GWL_STYLE) & BS_TYPEMASK;
+    return type == BS_CHECKBOX || type == BS_AUTOCHECKBOX || type == BS_3STATE ||
+           type == BS_AUTO3STATE || type == BS_RADIOBUTTON || type == BS_AUTORADIOBUTTON;
+}
+bool IsRadio(HWND hWnd) {
+    LONG_PTR type = GetWindowLongPtrW(hWnd, GWL_STYLE) & BS_TYPEMASK;
+    return type == BS_RADIOBUTTON || type == BS_AUTORADIOBUTTON;
+}
+
+// 체크박스/라디오: 검은 체크 대신 파란 채움+흰 체크. 자동 토글 동작은 그대로 둔다.
+void PaintCheck(HWND hWnd, HDC dc, const RECT& rc) {
+    FillColor(dc, rc, kWhite);
+    bool enabled = IsWindowEnabled(hWnd) != FALSE;
+    LRESULT state = SendMessageW(hWnd, BM_GETCHECK, 0, 0);
+    int h = rc.bottom - rc.top;
+    int box = h - 2;
+    if (box > 17) box = 17;
+    if (box < 12) box = 12;
+    int top = rc.top + (h - box) / 2;
+    RECT boxRc{rc.left + 1, top, rc.left + 1 + box, top + box};
+    if (IsRadio(hWnd)) {
+        COLORREF border = state == BST_CHECKED ? kAccent : kBorderStrong;
+        if (!enabled) border = kBorder;
+        RoundedRect(dc, boxRc, (float)box / 2.0f, kWhite, border);
+        if (state == BST_CHECKED) {
+            RECT dot = boxRc;
+            InflateRect(&dot, -box / 4, -box / 4);
+            COLORREF fill = enabled ? kAccent : kTextDisabled;
+            RoundedRect(dc, dot, (float)(dot.bottom - dot.top) / 2.0f, fill, fill);
+        }
+    } else if (state == BST_CHECKED || state == BST_INDETERMINATE) {
+        COLORREF fill = enabled ? kAccent : kTextDisabled;
+        RoundedRect(dc, boxRc, 4.0f, fill, fill);
+        HPEN pen = CreatePen(PS_SOLID, 2, kWhite);
+        HGDIOBJ oldPen = SelectObject(dc, pen);
+        if (state == BST_CHECKED) {
+            POINT pts[3] = {{boxRc.left + box / 5, boxRc.top + box / 2},
+                            {boxRc.left + box * 2 / 5, boxRc.bottom - box / 4},
+                            {boxRc.right - box / 5, boxRc.top + box / 4}};
+            Polyline(dc, pts, 3);
+        } else {
+            POINT pts[2] = {{boxRc.left + box / 4, (boxRc.top + boxRc.bottom) / 2},
+                            {boxRc.right - box / 4, (boxRc.top + boxRc.bottom) / 2}};
+            Polyline(dc, pts, 2);
+        }
+        SelectObject(dc, oldPen);
+        DeleteObject(pen);
+    } else {
+        RoundedRect(dc, boxRc, 4.0f, kWhite, enabled ? kBorderStrong : kBorder);
+    }
+    wchar_t text[256] = {};
+    GetWindowTextW(hWnd, text, 256);
+    RECT textRc{boxRc.right + 7, rc.top, rc.right, rc.bottom};
+    DrawLabel(dc, hWnd, text, textRc, DT_LEFT | DT_VCENTER,
+              enabled ? kText : kTextDisabled);
+    if (GetFocus() == hWnd && enabled) {
+        RECT focus{rc.left, rc.top + 1, rc.right - 1, rc.bottom - 1};
+        RoundedStroke(dc, focus, 6.0f, kAccent, 1.0f);
+    }
+}
+LRESULT CALLBACK CheckSubclassProc(HWND hWnd, UINT msg, WPARAM wParam, LPARAM lParam,
+                                   UINT_PTR, DWORD_PTR) {
+    if (msg == WM_ERASEBKGND) return 1;
+    if (msg == WM_PAINT) {
+        PaintClient(hWnd, [&](HDC dc, const RECT& rc) { PaintCheck(hWnd, dc, rc); });
+        return 0;
+    }
+    if (msg == WM_NCDESTROY) {
+        RemoveWindowSubclass(hWnd, CheckSubclassProc, 8);
+        RemovePropW(hWnd, kSubclassProp);
+        return DefSubclassProc(hWnd, msg, wParam, lParam);
+    }
+    LRESULT result = DefSubclassProc(hWnd, msg, wParam, lParam);
+    switch (msg) {
+        case BM_SETCHECK:
+        case WM_LBUTTONUP:
+        case WM_KEYUP:
+        case WM_SETFOCUS:
+        case WM_KILLFOCUS:
+        case WM_ENABLE:
+        case WM_SETTEXT:
+            InvalidateRect(hWnd, nullptr, FALSE);
+            break;
+        default:
+            break;
+    }
+    return result;
+}
+
+// 입력칸: 사각 검은 테두리 대신 둥근 옅은 테두리를 기본 페인트 위에 다시 그린다.
+void DrawEditBorder(HWND hWnd) {
+    RECT rc;
+    GetClientRect(hWnd, &rc);
+    HDC dc = GetDC(hWnd);
+    // 둥근 모서리 바깥 네 귀퉁이를 흰색으로 정리
+    FillColor(dc, RECT{rc.left, rc.top, rc.left + 7, rc.top + 7}, kWhite);
+    FillColor(dc, RECT{rc.right - 7, rc.top, rc.right, rc.top + 7}, kWhite);
+    FillColor(dc, RECT{rc.left, rc.bottom - 7, rc.left + 7, rc.bottom}, kWhite);
+    FillColor(dc, RECT{rc.right - 7, rc.bottom - 7, rc.right, rc.bottom}, kWhite);
+    bool focused = GetFocus() == hWnd;
+    RECT box = rc;
+    InflateRect(&box, -1, -1);
+    RoundedStroke(dc, box, 8.0f, focused ? kAccent : kBorderStrong, 1.0f);
+    ReleaseDC(hWnd, dc);
+}
+LRESULT CALLBACK EditSubclassProc(HWND hWnd, UINT msg, WPARAM wParam, LPARAM lParam,
+                                  UINT_PTR, DWORD_PTR) {
+    if (msg == WM_NCPAINT) return 0;
+    if (msg == WM_NCDESTROY) {
+        RemoveWindowSubclass(hWnd, EditSubclassProc, 9);
+        RemovePropW(hWnd, kSubclassProp);
+        return DefSubclassProc(hWnd, msg, wParam, lParam);
+    }
+    LRESULT result = DefSubclassProc(hWnd, msg, wParam, lParam);
+    if (msg == WM_PAINT || msg == WM_SETFOCUS || msg == WM_KILLFOCUS)
+        DrawEditBorder(hWnd);
+    return result;
+}
+
 void ApplyLightColors(HWND hWnd) {
     if (ClassIs(hWnd, L"SysTabControl32")) {
         LONG_PTR style = GetWindowLongPtrW(hWnd, GWL_STYLE);
@@ -570,6 +764,7 @@ void ApplyLightColors(HWND hWnd) {
         // 리스트 내용은 흰색, 헤더/스크롤만 밝은 회색
         ListView_SetBkColor(hWnd, kWhite);
         ListView_SetTextBkColor(hWnd, kWhite);
+        ListView_SetTextColor(hWnd, kText);
         SetWindowTheme(hWnd, L"Explorer", nullptr);
         if (HWND header = ListView_GetHeader(hWnd)) ApplyLightColors(header);
         SubclassOnce(hWnd, ScrollSubclassProc, 7);
@@ -580,6 +775,7 @@ void ApplyLightColors(HWND hWnd) {
         InvalidateRect(hWnd, nullptr, FALSE);
     } else if (ClassIs(hWnd, L"SysTreeView32")) {
         TreeView_SetBkColor(hWnd, kWhite);
+        TreeView_SetTextColor(hWnd, kText);
         SetWindowTheme(hWnd, L"Explorer", nullptr);
         SubclassOnce(hWnd, ScrollSubclassProc, 7);
         InvalidateRect(hWnd, nullptr, FALSE);
@@ -598,11 +794,26 @@ void ApplyLightColors(HWND hWnd) {
     } else if (IsGroupBox(hWnd)) {
         SubclassOnce(hWnd, GroupBoxSubclassProc, 5);
         InvalidateRect(hWnd, nullptr, FALSE);
+    } else if (IsCheckOrRadio(hWnd)) {
+        SubclassOnce(hWnd, CheckSubclassProc, 8);
+        InvalidateRect(hWnd, nullptr, FALSE);
     } else if (ClassIs(hWnd, L"Edit")) {
         LONG_PTR style = GetWindowLongPtrW(hWnd, GWL_STYLE);
         if (style & (WS_VSCROLL | WS_HSCROLL)) {
             SubclassOnce(hWnd, ScrollSubclassProc, 7);
             RedrawWindow(hWnd, nullptr, nullptr, RDW_FRAME | RDW_INVALIDATE);
+        } else {
+            // 사각 테두리를 없애고 둥근 테두리를 직접 그린다. 글자 여백만 확보한다.
+            SetWindowLongPtrW(hWnd, GWL_STYLE, style & ~WS_BORDER);
+            LONG_PTR ex = GetWindowLongPtrW(hWnd, GWL_EXSTYLE);
+            if (ex & WS_EX_CLIENTEDGE)
+                SetWindowLongPtrW(hWnd, GWL_EXSTYLE, ex & ~WS_EX_CLIENTEDGE);
+            SendMessageW(hWnd, EM_SETMARGINS, EC_LEFTMARGIN | EC_RIGHTMARGIN,
+                         MAKELPARAM(8, 8));
+            SubclassOnce(hWnd, EditSubclassProc, 9);
+            SetWindowPos(hWnd, nullptr, 0, 0, 0, 0,
+                         SWP_NOMOVE | SWP_NOSIZE | SWP_NOZORDER | SWP_FRAMECHANGED);
+            InvalidateRect(hWnd, nullptr, FALSE);
         }
     }
 }
@@ -633,45 +844,39 @@ void DrawButton(const DRAWITEMSTRUCT& dis) {
     HDC mem = CreateCompatibleDC(dis.hDC);
     HBITMAP bmp = CreateCompatibleBitmap(dis.hDC, w, h);
     HGDIOBJ oldBmp = SelectObject(mem, bmp);
-    FillColor(mem, rc, InsideGroupBox(dis.hwndItem) ? kLightGray : kWhite);
+    FillColor(mem, rc, kWhite);
 
     bool disabled = (dis.itemState & ODS_DISABLED) != 0;
     bool pressed = (dis.itemState & ODS_SELECTED) != 0;
     bool focused = (dis.itemState & ODS_FOCUS) != 0;
     bool isDefault = GetPropW(dis.hwndItem, kDefProp) != nullptr;
+    bool hot = GetPropW(dis.hwndItem, kHotBtnProp) != nullptr;
 
-    Gdiplus::Color fill, border, textColor;
+    // 흰 알약형 + 옅은 테두리 + 부드러운 그림자. 주요 버튼만 파랑.
+    RECT pill = rc;
+    InflateRect(&pill, -1, -2);
+    float radius = (float)(pill.bottom - pill.top) / 2.0f;
+    if (radius > 14.0f) radius = 14.0f;
+    COLORREF fill, border, textColor;
     if (disabled) {
-        fill = Gdiplus::Color(255, 231, 235, 240);
-        border = Gdiplus::Color(255, 195, 204, 216);
-        textColor = Gdiplus::Color(255, 154, 161, 171);
+        fill = kWhite; border = kBorder; textColor = kTextDisabled;
     } else if (isDefault) {
-        fill = pressed ? Gdiplus::Color(255, 37, 99, 205) : Gdiplus::Color(255, 45, 117, 240);
-        border = fill;
-        textColor = Gdiplus::Color(255, 255, 255, 255);
+        fill = pressed ? kAccentPressed : kAccent; border = fill; textColor = kWhite;
     } else {
-        fill = pressed ? Gdiplus::Color(255, 232, 240, 254) : Gdiplus::Color(255, 255, 255, 255);
-        border = Gdiplus::Color(255, 190, 201, 216);
-        textColor = Gdiplus::Color(255, 24, 27, 33);
+        fill = pressed ? RGB(243, 244, 246) : (hot ? kLightGray : kWhite);
+        border = focused ? kAccent : kBorderStrong;
+        textColor = kText;
     }
-    {
-        Gdiplus::Graphics g(mem);
-        g.SetSmoothingMode(Gdiplus::SmoothingModeAntiAlias);
-        g.SetPixelOffsetMode(Gdiplus::PixelOffsetModeHalf);
-        const float radius = 6.0f;
-        Gdiplus::GraphicsPath path;
-        float x = (float)rc.left + 0.5f, y = (float)rc.top + 0.5f;
-        float bw = (float)w - 1.0f, bh = (float)h - 1.0f;
-        float d = radius * 2.0f;
-        path.AddArc(x, y, d, d, 180, 90);
-        path.AddArc(x + bw - d, y, d, d, 270, 90);
-        path.AddArc(x + bw - d, y + bh - d, d, d, 0, 90);
-        path.AddArc(x, y + bh - d, d, d, 90, 90);
-        path.CloseFigure();
-        Gdiplus::SolidBrush fillBrush(fill);
-        g.FillPath(&fillBrush, &path);
-        Gdiplus::Pen pen(border, 1.0f);
-        g.DrawPath(&pen, &path);
+    if (!pressed && !disabled) {
+        RECT shadow = pill;
+        OffsetRect(&shadow, 0, 2);
+        RoundedRectAlpha(mem, shadow, radius, 14, RGB(17, 24, 39));
+    }
+    RoundedRect(mem, pill, radius, fill, border);
+    if (focused && !disabled && isDefault) {
+        RECT focus = pill;
+        InflateRect(&focus, 1, 1);
+        RoundedStroke(mem, focus, radius + 1.0f, kAccent, 1.0f);
     }
 
     wchar_t text[256] = {};
@@ -679,18 +884,11 @@ void DrawButton(const DRAWITEMSTRUCT& dis) {
     HFONT font = (HFONT)SendMessageW(dis.hwndItem, WM_GETFONT, 0, 0);
     HGDIOBJ oldFont = font ? SelectObject(mem, font) : nullptr;
     SetBkMode(mem, TRANSPARENT);
-    SetTextColor(mem, RGB(textColor.GetR(), textColor.GetG(), textColor.GetB()));
-    RECT textRc = rc;
+    SetTextColor(mem, textColor);
+    RECT textRc = pill;
     if (pressed) OffsetRect(&textRc, 0, 1);
     DrawTextW(mem, text, -1, &textRc, DT_CENTER | DT_VCENTER | DT_SINGLELINE | DT_END_ELLIPSIS);
     if (oldFont) SelectObject(mem, oldFont);
-
-    if (focused && !disabled) {
-        RECT focusRc = rc;
-        InflateRect(&focusRc, -3, -3);
-        SetTextColor(mem, isDefault ? RGB(255, 255, 255) : RGB(45, 117, 240));
-        DrawFocusRect(mem, &focusRc);
-    }
 
     BitBlt(dis.hDC, rc.left, rc.top, w, h, mem, rc.left, rc.top, SRCCOPY);
     SelectObject(mem, oldBmp);
@@ -726,7 +924,7 @@ bool HandleMessage(HWND hWnd, UINT message, WPARAM wParam, LPARAM lParam, INT_PT
             HDC hdc = (HDC)wParam;
             bool comboList = ctrl && ClassIs(ctrl, L"ComboLBox");
             if (comboList) ApplyLightColors(ctrl);
-            COLORREF bg = comboList ? kLightGray : kWhite;
+            COLORREF bg = kWhite;
             SetBkColor(hdc, bg);
             SetTextColor(hdc, kText);
             result = (INT_PTR)BrushFor(bg);
@@ -743,11 +941,10 @@ bool HandleMessage(HWND hWnd, UINT message, WPARAM wParam, LPARAM lParam, INT_PT
             return true;
         }
         case WM_CTLCOLORBTN: {
-            // 체크박스/라디오/그룹박스 배경: 그룹박스 안이면 밝은 회색, 밖이면 흰색
+            // 체크박스/라디오/그룹박스 배경은 카드와 같은 흰색
             HWND ctrl = (HWND)lParam;
             HDC hdc = (HDC)wParam;
-            COLORREF bg = (ctrl && (IsGroupBox(ctrl) || InsideGroupBox(ctrl)))
-                              ? kLightGray : kWhite;
+            COLORREF bg = kWhite;
             SetBkColor(hdc, bg);
             SetTextColor(hdc, (ctrl && IsWindowEnabled(ctrl)) ? kText : kTextDisabled);
             result = (INT_PTR)BrushFor(bg);
@@ -755,8 +952,8 @@ bool HandleMessage(HWND hWnd, UINT message, WPARAM wParam, LPARAM lParam, INT_PT
         }
         case WM_CTLCOLORSCROLLBAR: {
             HDC hdc = (HDC)wParam;
-            SetBkColor(hdc, kLightGray);
-            result = (INT_PTR)LightGrayBrush();
+            SetBkColor(hdc, kWhite);
+            result = (INT_PTR)WhiteBrush();
             return true;
         }
         case WM_CTLCOLORDLG:
@@ -764,17 +961,21 @@ bool HandleMessage(HWND hWnd, UINT message, WPARAM wParam, LPARAM lParam, INT_PT
             HWND ctrl = (HWND)lParam;
             HDC hdc = (HDC)wParam;
             COLORREF bg = kWhite;
+            bool labelColon = false;
             if (message == WM_CTLCOLORSTATIC && ctrl) {
                 if (ClassIs(ctrl, L"Edit")) {
-                    // 비활성/읽기전용 입력칸은 밝은 회색, 활성 입력칸은 흰색
                     bg = IsWindowEnabled(ctrl) ? kWhite : kLightGray;
-                } else if (InsideGroupBox(ctrl)) {
-                    bg = kLightGray;
+                } else {
+                    // "검색:" 같은 짧은 라벨은 작은 회색 글자로
+                    wchar_t text[128] = {};
+                    int len = GetWindowTextW(ctrl, text, 128);
+                    labelColon = len > 0 && len <= 12 &&
+                                 (text[len - 1] == L':' || text[len - 1] == L'\uFF1A');
                 }
             }
             SetBkColor(hdc, bg);
             bool enabled = message == WM_CTLCOLORDLG || (ctrl && IsWindowEnabled(ctrl));
-            SetTextColor(hdc, enabled ? kText : kTextDisabled);
+            SetTextColor(hdc, !enabled ? kTextDisabled : (labelColon ? kTextSub : kText));
             result = (INT_PTR)BrushFor(bg);
             return true;
         }
