@@ -82,22 +82,8 @@ void SquareRect(HDC dc, const RECT& rc, COLORREF fill, COLORREF border) {
     FrameColor(dc, rc, border);
 }
 
-void SquareRectAlpha(HDC dc, const RECT& rc, BYTE alpha, COLORREF fill) {
-    Gdiplus::Graphics g(dc);
-    g.SetPixelOffsetMode(Gdiplus::PixelOffsetModeHalf);
-    Gdiplus::SolidBrush brush(Gdiplus::Color(alpha, GetRValue(fill), GetGValue(fill), GetBValue(fill)));
-    g.FillRectangle(&brush, (float)rc.left, (float)rc.top,
-                    (float)(rc.right - rc.left), (float)(rc.bottom - rc.top));
-}
-
-// 흰 카드: 부드러운 그림자(아래로 번지는 반투명 네모) + 흰 채움 + 옅은 테두리
+// 흰 카드: 그림자 없이 흰 채움 + 옅은 테두리만으로 구분(v1.46 사용자 지시)
 void DrawCard(HDC dc, const RECT& rc) {
-    RECT shadow = rc;
-    OffsetRect(&shadow, 0, 3);
-    SquareRectAlpha(dc, shadow, 12, RGB(17, 24, 39));
-    shadow = rc;
-    OffsetRect(&shadow, 0, 1);
-    SquareRectAlpha(dc, shadow, 16, RGB(17, 24, 39));
     SquareRect(dc, rc, kWhite, kBorder);
 }
 
@@ -867,7 +853,7 @@ void DrawButton(const DRAWITEMSTRUCT& dis) {
     bool isDefault = GetPropW(dis.hwndItem, kDefProp) != nullptr;
     bool hot = GetPropW(dis.hwndItem, kHotBtnProp) != nullptr;
 
-    // 흰 네모 버튼 + 옅은 테두리 + 부드러운 그림자. 주요 버튼만 파랑.
+    // 흰 네모 버튼 + 옅은 테두리(그림자 없음, v1.46). 주요 버튼만 파랑.
     RECT btnRect = rc;
     InflateRect(&btnRect, -1, -2);
     COLORREF fill, border, textColor;
@@ -879,11 +865,6 @@ void DrawButton(const DRAWITEMSTRUCT& dis) {
         fill = pressed ? RGB(243, 244, 246) : (hot ? kLightGray : kWhite);
         border = focused ? kAccent : kBorderStrong;
         textColor = kText;
-    }
-    if (!pressed && !disabled) {
-        RECT shadow = btnRect;
-        OffsetRect(&shadow, 0, 2);
-        SquareRectAlpha(mem, shadow, 14, RGB(17, 24, 39));
     }
     SquareRect(mem, btnRect, fill, border);
     if (focused && !disabled && isDefault) {
