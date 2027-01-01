@@ -26,7 +26,7 @@
 
 namespace fs = std::filesystem;
 
-static constexpr const wchar_t* kClearMaxVersion = L"1.44";
+static constexpr const wchar_t* kClearMaxVersion = L"1.45";
 
 static void ShowExplorerContextMenu(HWND hWnd, const std::wstring& path, POINT pt) {
     ITEMIDLIST* pidl = nullptr;

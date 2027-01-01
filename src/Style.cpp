@@ -202,11 +202,23 @@ LRESULT CALLBACK ButtonSubclassProc(HWND hWnd, UINT msg, WPARAM wParam, LPARAM l
     return DefSubclassProc(hWnd, msg, wParam, lParam);
 }
 
-// 탭: 회색 스트립 대신 네모 세그먼트형으로 직접 그린다. 선택 탭은 파란색 없이
-// 옅은 중성 회색 배경+짙은 회색 굵은 글자로 구분한다. 탭 행은 아래 콘텐츠
-// (카드·리스트·검색 라벨)의 왼쪽 정렬선에 맞게 오른쪽으로 밀어 그린다.
+// 탭: 배경색 없이 글자만으로 구분한다. 선택 탭은 볼드+짙은 회색, 나머지는
+// 보조 회색, 탭 사이에는 옅은 회색 세로 구분선(|)을 하나씩 둔다(v1.45 사용자
+// 지시). 탭 행은 아래 콘텐츠(카드·리스트·검색 라벨)의 왼쪽 정렬선에 맞게
+// 오른쪽으로 밀어 그린다. 밀어 그린 만큼 컨트롤 기본 무효화(원래 위치)로는
+// 오른쪽 끝이 안 덮여 클릭 직후 끝 글자가 잘려 보이므로, 선택이 바뀌는
+// 메시지 뒤에는 탭 스트립 전체를 직접 무효화한다. 볼드 글자는 원래 폭보다
+// 넓으므로 말줄임(DT_END_ELLIPSIS) 없이 넓힌 영역에 가운데로 그린다.
 const wchar_t* kHotProp = L"ClearMaxStyleHotTab";
 const int kTabShiftX = 13;  // 탭 행을 콘텐츠 왼쪽 정렬선에 맞추는 오른쪽 이동량
+void InvalidateTabStrip(HWND hWnd) {
+    RECT rc;
+    GetClientRect(hWnd, &rc);
+    RECT item;
+    if (TabCtrl_GetItemCount(hWnd) > 0 && TabCtrl_GetItemRect(hWnd, 0, &item))
+        rc.bottom = item.bottom + 2;
+    InvalidateRect(hWnd, &rc, FALSE);
+}
 void PaintTab(HWND hWnd, HDC dc, const RECT& rc) {
     FillColor(dc, rc, kWhite);
     int count = TabCtrl_GetItemCount(hWnd);
@@ -215,23 +227,43 @@ void PaintTab(HWND hWnd, HDC dc, const RECT& rc) {
     for (int i = 0; i < count; ++i) {
         RECT item;
         if (!TabCtrl_GetItemRect(hWnd, i, &item)) continue;
-        RECT tabRect = item;
-        InflateRect(&tabRect, -2, -3);
-        OffsetRect(&tabRect, kTabShiftX, 0);
-        if (i == sel) SquareRect(dc, tabRect, kLightGraySel, kLightGraySel);
-        else if (i == hot) SquareRect(dc, tabRect, kLightGrayHot, kLightGrayHot);
         wchar_t text[128] = {};
         TCITEMW tie{};
         tie.mask = TCIF_TEXT;
         tie.pszText = text;
         tie.cchTextMax = 128;
         TabCtrl_GetItem(hWnd, i, &tie);
-        if (i == sel) DrawLabelBold(dc, hWnd, text, tabRect, DT_CENTER | DT_VCENTER, kText);
-        else DrawLabel(dc, hWnd, text, tabRect, DT_CENTER | DT_VCENTER, kTextSub);
-        if (i == sel && GetFocus() == hWnd) {
-            RECT focus = tabRect;
-            InflateRect(&focus, 1, 1);
-            SquareStroke(dc, focus, kBorderStrong, 1.0f);
+        // 볼드 폭까지 들어가는 영역: 항목보다 좌우로 넓혀 가운데 정렬한다.
+        RECT textRc = item;
+        OffsetRect(&textRc, kTabShiftX, 0);
+        InflateRect(&textRc, 8, 0);
+        if (i == sel) {
+            HFONT font = (HFONT)SendMessageW(hWnd, WM_GETFONT, 0, 0);
+            LOGFONTW lf{};
+            HFONT bold = nullptr;
+            if (font && GetObjectW(font, sizeof(lf), &lf)) {
+                lf.lfWeight = FW_SEMIBOLD;
+                bold = CreateFontIndirectW(&lf);
+            }
+            HGDIOBJ oldFont = bold ? SelectObject(dc, bold) : SelectControlFont(dc, hWnd);
+            SetBkMode(dc, TRANSPARENT);
+            SetTextColor(dc, kText);
+            DrawTextW(dc, text, -1, &textRc,
+                      DT_CENTER | DT_VCENTER | DT_SINGLELINE | DT_NOCLIP);
+            if (oldFont) SelectObject(dc, oldFont);
+            if (bold) DeleteObject(bold);
+        } else {
+            HGDIOBJ oldFont = SelectControlFont(dc, hWnd);
+            SetBkMode(dc, TRANSPARENT);
+            SetTextColor(dc, i == hot ? kText : kTextSub);
+            DrawTextW(dc, text, -1, &textRc,
+                      DT_CENTER | DT_VCENTER | DT_SINGLELINE | DT_NOCLIP);
+            if (oldFont) SelectObject(dc, oldFont);
+        }
+        if (i + 1 < count) {
+            int x = item.right + kTabShiftX;
+            RECT sep{x, item.top + 6, x + 1, item.bottom - 6};
+            FillColor(dc, sep, kBorderStrong);
         }
     }
 }
@@ -253,13 +285,22 @@ LRESULT CALLBACK TabSubclassProc(HWND hWnd, UINT msg, WPARAM wParam, LPARAM lPar
         }
         if ((int)(INT_PTR)GetPropW(hWnd, kHotProp) - 1 != hot) {
             SetPropW(hWnd, kHotProp, (HANDLE)(INT_PTR)(hot + 1));
-            InvalidateRect(hWnd, nullptr, FALSE);
+            InvalidateTabStrip(hWnd);
         }
     }
     if (msg == WM_LBUTTONDOWN || msg == WM_LBUTTONUP || msg == WM_LBUTTONDBLCLK) {
         // 그려진 탭 위치(오른쪽으로 밀림)와 클릭 영역을 일치시킨다.
         LPARAM shifted = MAKELPARAM(GET_X_LPARAM(lParam) - kTabShiftX, GET_Y_LPARAM(lParam));
-        return DefSubclassProc(hWnd, msg, wParam, shifted);
+        LRESULT result = DefSubclassProc(hWnd, msg, wParam, shifted);
+        // 컨트롤 기본 무효화는 원래 위치만 덮어 밀린 오른쪽 끝이 잘려 보인다.
+        InvalidateTabStrip(hWnd);
+        return result;
+    }
+    if (msg == WM_KEYDOWN || msg == TCM_SETCURSEL || msg == WM_SETFOCUS ||
+        msg == WM_KILLFOCUS) {
+        LRESULT result = DefSubclassProc(hWnd, msg, wParam, lParam);
+        InvalidateTabStrip(hWnd);
+        return result;
     }
     if (msg == WM_NCDESTROY) {
         RemoveWindowSubclass(hWnd, TabSubclassProc, 2);
@@ -753,8 +794,10 @@ void ApplyLightColors(HWND hWnd) {
         InvalidateRect(hWnd, nullptr, FALSE);
         RedrawWindow(hWnd, nullptr, nullptr, RDW_FRAME | RDW_INVALIDATE);
     } else if (ClassIs(hWnd, L"ListBox") || ClassIs(hWnd, L"ComboLBox")) {
+        // 처음 한 번만 적용한다. WM_CTLCOLORLISTBOX는 그릴 때마다 오므로 여기서
+        // 매번 무효화하면 다시 그리기->무효화가 반복돼 드롭다운이 심하게 깜빡인다.
+        if (!SubclassOnce(hWnd, ScrollSubclassProc, 7)) return;
         SetWindowTheme(hWnd, L"Explorer", nullptr);
-        SubclassOnce(hWnd, ScrollSubclassProc, 7);
         InvalidateRect(hWnd, nullptr, FALSE);
         RedrawWindow(hWnd, nullptr, nullptr, RDW_FRAME | RDW_INVALIDATE);
     } else if (ClassIs(hWnd, L"ComboBox")) {
@@ -898,7 +941,8 @@ bool HandleMessage(HWND hWnd, UINT message, WPARAM wParam, LPARAM lParam, INT_PT
             HWND ctrl = (HWND)lParam;
             HDC hdc = (HDC)wParam;
             bool comboList = ctrl && ClassIs(ctrl, L"ComboLBox");
-            if (comboList) ApplyLightColors(ctrl);
+            // 드롭다운 목록 스타일은 처음 한 번만 적용한다(매 페인트 무효화 금지).
+            if (comboList && !GetPropW(ctrl, kSubclassProp)) ApplyLightColors(ctrl);
             COLORREF bg = kWhite;
             SetBkColor(hdc, bg);
             SetTextColor(hdc, kText);
