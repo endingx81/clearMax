@@ -1,5 +1,5 @@
 cmake_minimum_required(VERSION 3.16)
-project(clearMax VERSION 1.37 LANGUAGES CXX)
+project(clearMax VERSION 1.38 LANGUAGES CXX)
 
 set(CMAKE_CXX_STANDARD 17)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
@@ -35,8 +35,8 @@ set(SOURCES
     src/TrayApp.h
     src/MainWindow.cpp
     src/MainWindow.h
-    src/Theme.cpp
-    src/Theme.h
+    src/Style.cpp
+    src/Style.h
     src/StartupMgr.cpp
     src/StartupMgr.h
     clearMax.rc
