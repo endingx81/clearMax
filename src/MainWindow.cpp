@@ -2269,7 +2269,7 @@ void MainWindow::FilterRecoveryTree(HWND hTree, const std::wstring& filter) {
     }
     
     SendMessageW(hTree, WM_SETREDRAW, TRUE, 0);
-    InvalidateRect(hTree, NULL, TRUE);
+    InvalidateRect(hTree, NULL, FALSE); // 배경 소거 금지 (깜빡임 방지, GEMINI.md 규칙)
 }
 
 void MainWindow::ShowRecoveryContextMenu(HWND hWnd, POINT pt) {
@@ -2456,7 +2456,7 @@ INT_PTR MainWindow::HandleSettingsMessage(HWND hWnd, UINT message, WPARAM wParam
                 MessageBoxW(hWnd, L"권한이 부족하여 메뉴를 추가/제거할 수 없습니다.", L"오류", MB_OK | MB_ICONERROR);
             }
         } else if (wmId == IDC_BTN_CHECK_UPDATE) {
-            AiOpenUpdater::CheckAndUpdateAsync(m_hWnd, L"clearmax", L"clearMax", L"1.35");
+            AiOpenUpdater::CheckAndUpdateAsync(m_hWnd, L"clearmax", L"clearMax", L"1.36");
         }
     }
     return (INT_PTR)FALSE;
