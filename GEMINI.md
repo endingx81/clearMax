@@ -279,3 +279,8 @@ AI 에이전트(당신)가 개발 중 **실제로 저질렀던 치명적인 실�
 - 단일 인스턴스 앱은 설치 중 실행되면 설정 창을 띄울 수 있으므로, 설치 중 앱을 실행해 검증/등록하는 방식은 금지한다. 검증은 --selftest 같은 창 없는 모드로 한다.
 - 이 규칙은 모든 프로그램 공통이다. (EasyCapture v1.0.0에서 설치 완료 전에 프로그램 창이 먼저 떠서 사용자가 지적함 — 반복되는 문제라 공통사항으로 기록)
 - **easyinstall의 `--register`/`--unregister` 자동 호출은 기본 꺼짐(opt-in)이다 (2026-12-31 사용자 결정, easyinstall v1.0.12).** 파일 연결·셸 메뉴 등록이 필요한 프로그램만 패키징 시 `package_dist.ps1 -Register`(또는 easyinstall CLI `--register 1`, GUI 체크박스)로 켠다. opt-in 현황: clearMax·easypic·easyzip(파일 연결/셸 메뉴), easycapture(시작프로그램 경로 갱신/해제), easyplayer(--unregister 파일 연결 정리). 나머지는 호출하지 않는다. 그래도 프로그램 진입부에서 `--register`/`--unregister`를 창 없이 처리하는 무음 처리는 방어선으로 유지한다.
+
+## tailremote 패널 스타일 디자인 (2027-01-01, v1.35)
+- UI는 흰색 배경(#FFFFFF, 회색 배경 금지), 둥근 모서리 카드(테두리 #DDE1E8·그림자), 넉넉한 여백, 파란 주요 버튼(그라데이션 #2D75F0→#3A82F6), Segoe UI를 쓴다. 본문 #181B21, 보조 #707681, accent #347CF3. 연보라(라이트 퍼플)는 프로그램 UI 금지.
+- 테마 구현은 `src/Theme.cpp`(`ClearMaxTheme::Apply`/`HandleMessage`) 한곳에서 한다. 탭은 알약형 오너드로우+탭 컨트롤 자체 페인트(고전 프레임 선 제거), 그룹박스는 카드, 버튼은 오너드로우(주요/보조/위험), 리스트 헤더는 커스텀 페인트.
+- **입력 텍스트 박스 둥근 모서리 잘림 방지**: `EDITTEXT` 매크로는 `WS_BORDER`를 자동 추가하므로 Apply에서 `WS_BORDER`/`WS_EX_CLIENTEDGE`를 제거하고, 테두리는 안티앨리어싱+0.5px 안쪽 정렬로 컨트롤 위에 다시 그리며 모서리 바깥은 흰색으로 지운다. `WM_NCPAINT`도 막아 사각 테두리가 되살아나지 않게 한다(진행바도 동일). 캡처 확대(6배)로 모서리 잘림이 없는지 확인할 것.

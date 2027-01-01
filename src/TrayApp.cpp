@@ -4,6 +4,7 @@
 #include "SystemCleaner.h"
 #include "FileShredder.h"
 #include "resource.h"
+#include "Theme.h"
 #include <thread>
 #include <commctrl.h>
 #include <iostream>
@@ -130,12 +131,14 @@ struct QuickDeleteContext {
 };
 
 INT_PTR CALLBACK TrayApp::QuickDeleteDlgProc(HWND hWnd, UINT message, WPARAM wParam, LPARAM lParam) {
+    { INT_PTR themeResult = 0; if (ClearMaxTheme::HandleMessage(hWnd, message, wParam, lParam, themeResult)) return themeResult; }
     if (message == WM_INITDIALOG) {
         QuickDeleteContext* ctx = (QuickDeleteContext*)lParam;
         ctx->hDlg = hWnd;
         
         SendDlgItemMessage(hWnd, IDC_PROG_QUICK, PBM_SETRANGE, 0, MAKELPARAM(0, 100));
         SendDlgItemMessage(hWnd, IDC_PROG_QUICK, PBM_SETPOS, 0, 0);
+        ClearMaxTheme::Apply(hWnd);
         
         std::thread([ctx]() {
             bool doHistory = true;

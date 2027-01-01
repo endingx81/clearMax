@@ -12,6 +12,7 @@
 #include "RegistryMgr.h"
 #include "FileShredder.h"
 #include "resource.h"
+#include "Theme.h"
 
 namespace fs = std::filesystem;
 
@@ -78,6 +79,7 @@ static void UpdateStandaloneTargetCount(HWND hWnd, size_t count) {
 }
 
 static INT_PTR CALLBACK StandaloneShredDlgProc(HWND hWnd, UINT msg, WPARAM wParam, LPARAM lParam) {
+    { INT_PTR themeResult = 0; if (ClearMaxTheme::HandleMessage(hWnd, msg, wParam, lParam, themeResult)) return themeResult; }
     StandaloneShredContext* ctx = (StandaloneShredContext*)GetWindowLongPtr(hWnd, GWLP_USERDATA);
     switch (msg) {
         case WM_INITDIALOG: {
@@ -107,6 +109,7 @@ static INT_PTR CALLBACK StandaloneShredDlgProc(HWND hWnd, UINT msg, WPARAM wPara
             SendDlgItemMessageW(hWnd, IDC_PROG_STANDALONE, PBM_SETRANGE32, 0, 100);
             SendDlgItemMessageW(hWnd, IDC_PROG_STANDALONE, PBM_SETPOS, 0, 0);
             SetDlgItemTextW(hWnd, IDC_LBL_STANDALONE_STATUS, L"대기 중 - [파쇄 시작]을 누르면 영구 삭제가 진행됩니다.");
+            ClearMaxTheme::Apply(hWnd);
 
             ForceForeground(hWnd);
             return (INT_PTR)TRUE;

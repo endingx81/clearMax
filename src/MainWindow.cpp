@@ -1,4 +1,5 @@
 #include "MainWindow.h"
+#include "Theme.h"
 #include "FileShredder.h"
 #include "BrowserCleaner.h"
 #include "NtfsRecovery.h"
@@ -191,6 +192,7 @@ INT_PTR CALLBACK MainWindow::MainDlgProc(HWND hWnd, UINT message, WPARAM wParam,
 }
 
 INT_PTR MainWindow::HandleMainMessage(HWND hWnd, UINT message, WPARAM wParam, LPARAM lParam) {
+    { INT_PTR themeResult = 0; if (ClearMaxTheme::HandleMessage(hWnd, message, wParam, lParam, themeResult)) return themeResult; }
     switch (message) {
         case WM_GETMINMAXINFO: {
             LPMINMAXINFO lpMMI = (LPMINMAXINFO)lParam;
@@ -224,7 +226,7 @@ INT_PTR MainWindow::HandleMainMessage(HWND hWnd, UINT message, WPARAM wParam, LP
             if (wParam != SIZE_MINIMIZED && m_hTabControl) {
                 RECT rcClient;
                 GetClientRect(hWnd, &rcClient);
-                SetWindowPos(m_hTabControl, NULL, 5, 5, rcClient.right - 10, rcClient.bottom - 10, SWP_NOZORDER);
+                SetWindowPos(m_hTabControl, NULL, 12, 10, rcClient.right - 24, rcClient.bottom - 20, SWP_NOZORDER);
                 ResizeTabs();
             }
             return (INT_PTR)TRUE;
@@ -330,18 +332,26 @@ void MainWindow::InitTabs() {
     m_hTabAnalyzer = CreateDialogParamW(m_hInstance, MAKEINTRESOURCEW(IDD_TAB_ANALYZER), m_hTabControl, AnalyzerDlgProc, (LPARAM)this);
     m_hTabSettings = CreateDialogParamW(m_hInstance, MAKEINTRESOURCEW(IDD_TAB_SETTINGS), m_hTabControl, SettingsDlgProc, (LPARAM)this);
 
+    ClearMaxTheme::Apply(m_hWnd);
     ResizeTabs();
     OnTabChanged();
 }
 
 void MainWindow::ResizeTabs() {
-    RECT rcClient, rcTab;
+    RECT rcClient;
     GetClientRect(m_hTabControl, &rcClient);
-    TabCtrl_AdjustRect(m_hTabControl, FALSE, &rcClient);
-
+    // 탭 스트립 아래 전체를 페이지가 채워 고전 탭 프레임 테두리가 보이지 않게 한다.
+    int stripBottom = 0;
+    RECT rcItem;
+    if (TabCtrl_GetItemRect(m_hTabControl, 0, &rcItem)) stripBottom = rcItem.bottom + 6;
+    if (stripBottom <= 0 || stripBottom >= rcClient.bottom) {
+        RECT rcAdj = rcClient;
+        TabCtrl_AdjustRect(m_hTabControl, FALSE, &rcAdj);
+        stripBottom = rcAdj.top;
+    }
     HWND tabs[] = { m_hTabPrograms, m_hTabShredder, m_hTabBrowser, m_hTabRecovery, m_hTabStartup, m_hTabAnalyzer, m_hTabSettings };
     for (int i = 0; i < 7; ++i) {
-        SetWindowPos(tabs[i], NULL, rcClient.left, rcClient.top, rcClient.right - rcClient.left, rcClient.bottom - rcClient.top, SWP_NOZORDER);
+        if (tabs[i]) SetWindowPos(tabs[i], NULL, 0, stripBottom, rcClient.right, rcClient.bottom - stripBottom, SWP_NOZORDER);
     }
 }
 
@@ -396,6 +406,7 @@ INT_PTR CALLBACK MainWindow::ProgramsDlgProc(HWND hWnd, UINT message, WPARAM wPa
         ListView_SetImageList(hList, pThis->m_hProgImageList, LVSIL_SMALL);
         pThis->PopulateProgramsList(hList);
         UpdateHeaderSortArrow(hList, pThis->m_sortColumn, pThis->m_sortAscending);
+        ClearMaxTheme::Apply(hWnd);
         
         return (INT_PTR)TRUE;
     } else {
@@ -419,6 +430,7 @@ struct StoreUninstallResult {
 };
 
 INT_PTR MainWindow::HandleProgramsMessage(HWND hWnd, UINT message, WPARAM wParam, LPARAM lParam) {
+    { INT_PTR themeResult = 0; if (ClearMaxTheme::HandleMessage(hWnd, message, wParam, lParam, themeResult)) return themeResult; }
     if (message == WM_SIZE) {
         if (wParam != SIZE_MINIMIZED) {
             RECT rcClient; GetClientRect(hWnd, &rcClient);
@@ -1264,6 +1276,7 @@ INT_PTR CALLBACK MainWindow::ShredderDlgProc(HWND hWnd, UINT message, WPARAM wPa
         // Init Wipe Drive Combobox
         pThis->PopulateDrivesCombo(GetDlgItem(hWnd, IDC_CMB_WIPE_DRIVE));
         CheckDlgButton(hWnd, IDC_CHK_MFT_ONLY, BST_CHECKED);
+        ClearMaxTheme::Apply(hWnd);
         
         return (INT_PTR)TRUE;
     } else {
@@ -1275,6 +1288,7 @@ INT_PTR CALLBACK MainWindow::ShredderDlgProc(HWND hWnd, UINT message, WPARAM wPa
 }
 
 INT_PTR MainWindow::HandleShredderMessage(HWND hWnd, UINT message, WPARAM wParam, LPARAM lParam) {
+    { INT_PTR themeResult = 0; if (ClearMaxTheme::HandleMessage(hWnd, message, wParam, lParam, themeResult)) return themeResult; }
     if (message == WM_SIZE) {
         if (wParam != SIZE_MINIMIZED) {
             RECT rcClient; GetClientRect(hWnd, &rcClient);
@@ -1497,7 +1511,7 @@ INT_PTR CALLBACK MainWindow::BrowserDlgProc(HWND hWnd, UINT message, WPARAM wPar
         CheckDlgButton(hWnd, IDC_CHK_CHROME, BST_CHECKED);
         CheckDlgButton(hWnd, IDC_CHK_EDGE, BST_CHECKED);
         CheckDlgButton(hWnd, IDC_CHK_HISTORY, BST_CHECKED);
-        
+        ClearMaxTheme::Apply(hWnd);
         return (INT_PTR)TRUE;
     } else {
         pThis = (MainWindow*)GetWindowLongPtr(hWnd, GWLP_USERDATA);
@@ -1508,6 +1522,7 @@ INT_PTR CALLBACK MainWindow::BrowserDlgProc(HWND hWnd, UINT message, WPARAM wPar
 }
 
 INT_PTR MainWindow::HandleBrowserMessage(HWND hWnd, UINT message, WPARAM wParam, LPARAM lParam) {
+    { INT_PTR themeResult = 0; if (ClearMaxTheme::HandleMessage(hWnd, message, wParam, lParam, themeResult)) return themeResult; }
     if (message == WM_SIZE) {
         if (wParam != SIZE_MINIMIZED) {
             RECT rcClient; GetClientRect(hWnd, &rcClient);
@@ -1602,7 +1617,7 @@ INT_PTR CALLBACK MainWindow::RecoveryDlgProc(HWND hWnd, UINT message, WPARAM wPa
         pThis->PopulateDrivesCombo(GetDlgItem(hWnd, IDC_CMB_DRIVE));
         
         HWND hTree = GetDlgItem(hWnd, IDC_TREE_RECOVERY);
-        // Set extended style if needed, but standard tree view is fine.
+        ClearMaxTheme::Apply(hWnd);
         
         return (INT_PTR)TRUE;
     } else {
@@ -1657,6 +1672,7 @@ INT_PTR CALLBACK MainWindow::RecoveryDlgProc(HWND hWnd, UINT message, WPARAM wPa
 }
 
 INT_PTR MainWindow::HandleRecoveryMessage(HWND hWnd, UINT message, WPARAM wParam, LPARAM lParam) {
+    { INT_PTR themeResult = 0; if (ClearMaxTheme::HandleMessage(hWnd, message, wParam, lParam, themeResult)) return themeResult; }
     if (message == WM_SIZE) {
         if (wParam != SIZE_MINIMIZED) {
             RECT rcClient; GetClientRect(hWnd, &rcClient);
@@ -2293,6 +2309,7 @@ void MainWindow::ShowRecoveryContextMenu(HWND hWnd, POINT pt) {
 // Config Dialog (Settings)
 // -----------------------------------------------------------------------------
 INT_PTR CALLBACK MainWindow::ConfigDlgProc(HWND hWnd, UINT message, WPARAM wParam, LPARAM lParam) {
+    { INT_PTR themeResult = 0; if (ClearMaxTheme::HandleMessage(hWnd, message, wParam, lParam, themeResult)) return themeResult; }
     if (message == WM_INITDIALOG) {
         HKEY hKey;
         if (RegOpenKeyExW(HKEY_CURRENT_USER, L"Software\\clearMax", 0, KEY_READ, &hKey) == ERROR_SUCCESS) {
@@ -2326,6 +2343,7 @@ INT_PTR CALLBACK MainWindow::ConfigDlgProc(HWND hWnd, UINT message, WPARAM wPara
             CheckDlgButton(hWnd, IDC_CHK_CFG_ALL_DRIVES, BST_CHECKED);
             CheckDlgButton(hWnd, IDC_CHK_CFG_MFT_ONLY, BST_CHECKED);
         }
+        ClearMaxTheme::Apply(hWnd);
         return (INT_PTR)TRUE;
     } else if (message == WM_COMMAND) {
         if (LOWORD(wParam) == IDC_BTN_SAVE_CONFIG) {
@@ -2414,6 +2432,7 @@ INT_PTR CALLBACK MainWindow::SettingsDlgProc(HWND hWnd, UINT message, WPARAM wPa
         } else {
             CheckDlgButton(hWnd, IDC_CHK_CONTEXT_MENU, BST_UNCHECKED);
         }
+        ClearMaxTheme::Apply(hWnd);
         
         return (INT_PTR)TRUE;
     } else {
@@ -2425,6 +2444,7 @@ INT_PTR CALLBACK MainWindow::SettingsDlgProc(HWND hWnd, UINT message, WPARAM wPa
 }
 
 INT_PTR MainWindow::HandleSettingsMessage(HWND hWnd, UINT message, WPARAM wParam, LPARAM lParam) {
+    { INT_PTR themeResult = 0; if (ClearMaxTheme::HandleMessage(hWnd, message, wParam, lParam, themeResult)) return themeResult; }
     if (message == WM_COMMAND) {
         int wmId = LOWORD(wParam);
         if (wmId == IDC_CHK_AUTOSTART) {
@@ -2436,7 +2456,7 @@ INT_PTR MainWindow::HandleSettingsMessage(HWND hWnd, UINT message, WPARAM wParam
                 MessageBoxW(hWnd, L"권한이 부족하여 메뉴를 추가/제거할 수 없습니다.", L"오류", MB_OK | MB_ICONERROR);
             }
         } else if (wmId == IDC_BTN_CHECK_UPDATE) {
-            AiOpenUpdater::CheckAndUpdateAsync(m_hWnd, L"clearmax", L"clearMax", L"1.34");
+            AiOpenUpdater::CheckAndUpdateAsync(m_hWnd, L"clearmax", L"clearMax", L"1.35");
         }
     }
     return (INT_PTR)FALSE;
@@ -2479,6 +2499,7 @@ INT_PTR CALLBACK MainWindow::StartupDlgProc(HWND hWnd, UINT message, WPARAM wPar
         ComboBox_SetCurSel(hCombo, 0);
 
         pThis->PopulateStartupList(hList);
+        ClearMaxTheme::Apply(hWnd);
     } else {
         pThis = (MainWindow*)GetWindowLongPtr(hWnd, GWLP_USERDATA);
     }
@@ -2488,6 +2509,7 @@ INT_PTR CALLBACK MainWindow::StartupDlgProc(HWND hWnd, UINT message, WPARAM wPar
 }
 
 INT_PTR MainWindow::HandleStartupMessage(HWND hWnd, UINT message, WPARAM wParam, LPARAM lParam) {
+    { INT_PTR themeResult = 0; if (ClearMaxTheme::HandleMessage(hWnd, message, wParam, lParam, themeResult)) return themeResult; }
     if (message == WM_SIZE) {
         if (wParam != SIZE_MINIMIZED) {
             RECT rcClient; GetClientRect(hWnd, &rcClient);
@@ -2892,6 +2914,7 @@ INT_PTR CALLBACK MainWindow::AnalyzerDlgProc(HWND hWnd, UINT message, WPARAM wPa
 }
 
 INT_PTR MainWindow::HandleAnalyzerMessage(HWND hWnd, UINT message, WPARAM wParam, LPARAM lParam) {
+    { INT_PTR themeResult = 0; if (ClearMaxTheme::HandleMessage(hWnd, message, wParam, lParam, themeResult)) return themeResult; }
     switch (message) {
         case WM_INITDIALOG: {
             HWND hCombo = GetDlgItem(hWnd, IDC_CMB_ANALYZER_DRIVE);
@@ -2908,6 +2931,7 @@ INT_PTR MainWindow::HandleAnalyzerMessage(HWND hWnd, UINT message, WPARAM wParam
             SendMessageW(hSortCombo, CB_ADDSTRING, 0, (LPARAM)L"용량순");
             SendMessageW(hSortCombo, CB_ADDSTRING, 0, (LPARAM)L"이름순");
             SendMessageW(hSortCombo, CB_SETCURSEL, 0, 0);
+            ClearMaxTheme::Apply(hWnd);
             
             return (INT_PTR)TRUE;
         }
