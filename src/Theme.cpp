@@ -167,6 +167,7 @@ constexpr UINT_PTR kSubclassId = 0xC1EA;
 const wchar_t* kHoverProp = L"CMThemeHover";
 const wchar_t* kHoverTabProp = L"CMThemeHoverTab"; // 탭 호버 인덱스+1
 const wchar_t* kAppliedProp = L"CMThemeApplied";
+const wchar_t* kDefIdProp = L"CMThemeDefId"; // 오너드로우로 바뀐 기본 버튼 ID 보존
 
 // ---- 필드(입력/콤보/리스트/트리) 둥근 테두리 오버레이 ----
 // EDITTEXT 매크로는 WS_BORDER를 자동 추가하므로 Apply에서 먼저 제거한다.
@@ -201,6 +202,33 @@ void InvalidateParentRing(HWND h) {
     InvalidateRect(parent, &rc, FALSE);
 }
 
+// 단일행 EDIT는 EM_SETRECT의 top을 무시해 박스가 폰트보다 높으면 글자가 위에 붙는다
+// (tailremote/clearMax 실측). 검색창은 ES_MULTILINE으로 만들고 포맷 사각형 top을
+// (박스 높이 - 폰트 줄 높이)/2 로 잡아 글자 중심을 박스 중심에 맞춘다.
+void CenterEditText(HWND h) {
+    RECT rc;
+    GetClientRect(h, &rc);
+    int height = rc.bottom - rc.top;
+    if (height <= 0) return;
+    HFONT font = (HFONT)SendMessageW(h, WM_GETFONT, 0, 0);
+    HDC hdc = GetDC(h);
+    HFONT old = font ? (HFONT)SelectObject(hdc, font) : nullptr;
+    TEXTMETRICW tm = {};
+    GetTextMetricsW(hdc, &tm);
+    if (old) SelectObject(hdc, old);
+    ReleaseDC(h, hdc);
+    int lineH = tm.tmHeight > 0 ? tm.tmHeight : (int)Scale(h, 16.0f);
+    DWORD margins = (DWORD)SendMessageW(h, EM_GETMARGINS, 0, 0);
+    int left = LOWORD(margins), right = HIWORD(margins);
+    if (left <= 0) left = (int)Scale(h, 9.0f);
+    if (right <= 0) right = (int)Scale(h, 9.0f);
+    int top = (height - lineH) / 2;
+    if (top < 0) top = 0;
+    RECT fmt = { left, top, rc.right - right, top + lineH };
+    if (fmt.right <= fmt.left) fmt.right = rc.right;
+    SendMessageW(h, EM_SETRECT, 0, (LPARAM)&fmt);
+}
+
 void PaintFieldOverlay(HWND h) {
     if (IsBigField(h)) return; // 큰 필드는 부모가 테두리를 그린다
     RECT rc;
@@ -221,6 +249,21 @@ void PaintFieldOverlay(HWND h) {
     ClearCorners(*g, rc, radius);
     StrokeRound(*g, rc, radius, focused ? kAccent : kBorder, focused ? 1.6f : 1.1f);
     delete g;
+    int id = GetDlgCtrlID(h);
+    if (cls == L"Edit" && (id == IDC_EDIT_PROG_SEARCH || id == IDC_EDIT_REC_SEARCH) &&
+        GetWindowTextLengthW(h) == 0) {
+        // 플레이스홀더도 입력 글자와 같은 중심선에 그린다.
+        DWORD margins = (DWORD)SendMessageW(h, EM_GETMARGINS, 0, 0);
+        int left = LOWORD(margins);
+        if (left <= 0) left = (int)Scale(h, 9.0f);
+        RECT tr = { left, rc.top, rc.right, rc.bottom };
+        HFONT font = (HFONT)SendMessageW(h, WM_GETFONT, 0, 0);
+        HFONT old = font ? (HFONT)SelectObject(hdc, font) : nullptr;
+        SetBkMode(hdc, TRANSPARENT);
+        SetTextColor(hdc, kSubText);
+        DrawTextW(hdc, L"검색", -1, &tr, DT_SINGLELINE | DT_VCENTER | DT_LEFT);
+        if (old) SelectObject(hdc, old);
+    }
     ReleaseDC(h, hdc);
 }
 
@@ -333,7 +376,7 @@ void PaintHeader(HWND h) {
         SendMessageW(h, HDM_GETITEMW, i, (LPARAM)&item);
         RECT tr = ir;
         tr.left += (int)Scale(h, 8.0f);
-        tr.right -= (int)Scale(h, 14.0f);
+        tr.right -= (int)Scale(h, (item.fmt & (HDF_SORTUP | HDF_SORTDOWN)) ? 14.0f : 8.0f);
         UINT fmt = DT_SINGLELINE | DT_VCENTER | DT_END_ELLIPSIS;
         if (item.fmt & HDF_RIGHT) fmt |= DT_RIGHT;
         else if (item.fmt & HDF_CENTER) fmt |= DT_CENTER;
@@ -492,7 +535,44 @@ LRESULT CALLBACK SubclassProc(HWND h, UINT msg, WPARAM wParam, LPARAM lParam,
                 else InvalidateRect(h, nullptr, FALSE);
             }
             break;
+        case WM_CHAR:
+            // ES_MULTILINE 검색창이지만 단일행 동작 유지: Enter로 줄바꿈 금지
+            if (kind == Kind::Field && ClassName(h) == L"Edit" &&
+                (wParam == L'\r' || wParam == L'\n')) return 0;
+            break;
+        case WM_PASTE:
+            if (kind == Kind::Field && ClassName(h) == L"Edit") {
+                // 붙여넣은 CR/LF를 제거해 한 줄로 넣는다.
+                if (OpenClipboard(h)) {
+                    HANDLE data = GetClipboardData(CF_UNICODETEXT);
+                    if (data) {
+                        const wchar_t* text = (const wchar_t*)GlobalLock(data);
+                        if (text) {
+                            std::wstring clean;
+                            for (const wchar_t* p = text; *p; ++p)
+                                if (*p != L'\r' && *p != L'\n') clean += *p;
+                            GlobalUnlock(data);
+                            SendMessageW(h, EM_REPLACESEL, TRUE, (LPARAM)clean.c_str());
+                        }
+                    }
+                    CloseClipboard();
+                }
+                return 0;
+            }
+            break;
+        case WM_SETFONT:
+            if (kind == Kind::Field && ClassName(h) == L"Edit") {
+                LRESULT r = DefSubclassProc(h, msg, wParam, lParam);
+                CenterEditText(h);
+                return r;
+            }
+            break;
         case WM_SIZE:
+            if (kind == Kind::Field && ClassName(h) == L"Edit") {
+                LRESULT r = DefSubclassProc(h, msg, wParam, lParam);
+                CenterEditText(h); // 높이가 바뀌면 중심 다시 계산
+                return r;
+            }
             if (kind == Kind::Field && IsBigField(h)) {
                 LRESULT r = DefSubclassProc(h, msg, wParam, lParam);
                 UpdateFieldRegion(h);
@@ -561,6 +641,10 @@ void ApplyControl(HWND h) {
         } else if (type == BS_PUSHBUTTON || type == BS_DEFPUSHBUTTON ||
                    type == BS_OWNERDRAW) {
             // 체크박스/라디오는 네이티브 테마 그대로 (흰 배경 위에 정상 표시)
+            // BS_DEFPUSHBUTTON을 오너드로우로 바꾸면 다이얼로그 기본 버튼(Enter)이
+            // 사라지므로 ID를 부모에 기록해 DM_GETDEFID로 되살린다.
+            if (type == BS_DEFPUSHBUTTON && GetParent(h))
+                SetPropW(GetParent(h), kDefIdProp, (HANDLE)(INT_PTR)id);
             SetWindowLongPtrW(h, GWL_STYLE, (style & ~BS_TYPEMASK) | BS_OWNERDRAW);
             Subclass(h, Kind::Button);
         }
@@ -570,8 +654,7 @@ void ApplyControl(HWND h) {
         StripBorder(h); // EDITTEXT가 자동 추가한 WS_BORDER 제거 (모서리 잘림 원인)
         SendMessageW(h, EM_SETMARGINS, EC_LEFTMARGIN | EC_RIGHTMARGIN,
                      MAKELPARAM((int)Scale(h, 9.0f), (int)Scale(h, 9.0f)));
-        if (id == IDC_EDIT_PROG_SEARCH || id == IDC_EDIT_REC_SEARCH)
-            SendMessageW(h, EM_SETCUEBANNER, TRUE, (LPARAM)L"검색");
+        CenterEditText(h); // 글자 세로 가운데 (플레이스홀더는 오버레이가 직접 그림)
         Subclass(h, Kind::Field);
         return;
     }
@@ -625,7 +708,8 @@ void ApplyControl(HWND h) {
     if (cls == L"SysTabControl32") {
         LONG_PTR style = GetWindowLongPtrW(h, GWL_STYLE);
         // 페이지(자식 다이얼로그) 영역은 탭 컨트롤이 그리지 않게 클리핑한다.
-        SetWindowLongPtrW(h, GWL_STYLE, style | TCS_OWNERDRAWFIXED | TCS_FOCUSNEVER | WS_CLIPCHILDREN);
+        // TCS_FOCUSNEVER 금지: 키보드 포커스 표시 유지
+        SetWindowLongPtrW(h, GWL_STYLE, style | TCS_OWNERDRAWFIXED | WS_CLIPCHILDREN);
         SetWindowTheme(h, L"", L"");
         SendMessageW(h, TCM_SETPADDING, 0,
                      MAKELPARAM((int)Scale(h, 13.0f), (int)Scale(h, 7.0f)));
@@ -754,6 +838,10 @@ void DrawTab(const DRAWITEMSTRUCT& dis) {
     RECT tr = rc;
     tr.bottom -= 3; // 밑줄 바 공간만큼 글자를 위로
     DrawTextW(hdc, bufText, -1, &tr, DT_SINGLELINE | DT_CENTER | DT_VCENTER | DT_END_ELLIPSIS);
+    if (selected && GetFocus() == h) { // 키보드 포커스 표시 (기존 동작 유지)
+        RECT fr = { rc.left + 4, rc.top + 3, rc.right - 4, rc.bottom - 6 };
+        DrawFocusRect(hdc, &fr);
+    }
     SelectObject(hdc, old);
     DeleteObject(font);
     buf.Flush(rc);
@@ -847,11 +935,20 @@ bool HandleMessage(HWND hDlg, UINT message, WPARAM wParam, LPARAM lParam, INT_PT
             bool secondary = (id == IDC_LBL_SHRED_STATUS || id == IDC_LBL_REC_STATUS ||
                               id == IDC_LBL_QUICK_STATUS || id == IDC_LBL_STANDALONE_STATUS ||
                               id == IDC_LBL_ANALYZER_PATH);
-            SetTextColor(hdc, secondary ? kSubText : kText);
+            SetTextColor(hdc, (ctrl && !IsWindowEnabled(ctrl)) ? kDisabled : (secondary ? kSubText : kText));
             SetBkColor(hdc, kBg);
             result = (INT_PTR)GetStockObject(WHITE_BRUSH);
             return true;
         }
+        case DM_GETDEFID: {
+            INT_PTR defId = (INT_PTR)GetPropW(hDlg, kDefIdProp);
+            if (defId) { result = MAKELONG((WORD)defId, DC_HASDEFID); return true; }
+            return false;
+        }
+        case DM_SETDEFID:
+            SetPropW(hDlg, kDefIdProp, (HANDLE)(INT_PTR)wParam);
+            result = TRUE;
+            return true;
         case WM_DRAWITEM: {
             const DRAWITEMSTRUCT* dis = (const DRAWITEMSTRUCT*)lParam;
             if (!dis) return false;

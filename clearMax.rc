@@ -20,7 +20,7 @@ STYLE DS_SETFONT | DS_FIXEDSYS | WS_CHILD
 FONT 9, "Segoe UI", 400, 0, 0x1
 BEGIN
     LTEXT           "검색:", IDC_STATIC, 10, 10, 30, 10
-    EDITTEXT        IDC_EDIT_PROG_SEARCH, 45, 8, 325, 14, ES_AUTOHSCROLL
+    EDITTEXT        IDC_EDIT_PROG_SEARCH, 45, 8, 325, 14, ES_AUTOHSCROLL | ES_MULTILINE
     CONTROL         "", IDC_LIST_PROGRAMS, "SysListView32", LVS_REPORT | LVS_SINGLESEL | LVS_SHOWSELALWAYS | WS_TABSTOP, 10, 30, 360, 200
     PUSHBUTTON      "새로고침", IDC_BTN_PROG_REFRESH, 10, 240, 60, 20
     PUSHBUTTON      "일반 제거 (Uninstall)", IDC_BTN_UNINSTALL, 170, 240, 90, 20
@@ -86,7 +86,7 @@ BEGIN
     COMBOBOX        IDC_CMB_DRIVE, 45, 8, 145, 200, CBS_DROPDOWNLIST | WS_VSCROLL | WS_TABSTOP
     PUSHBUTTON      "스캔", IDC_BTN_SCAN, 195, 7, 40, 15
     LTEXT           "검색:", IDC_STATIC, 240, 10, 20, 10
-    EDITTEXT        IDC_EDIT_REC_SEARCH, 265, 8, 105, 14, ES_AUTOHSCROLL
+    EDITTEXT        IDC_EDIT_REC_SEARCH, 265, 8, 105, 14, ES_AUTOHSCROLL | ES_MULTILINE
     
     CONTROL         "", IDC_TREE_RECOVERY, "SysTreeView32", TVS_HASBUTTONS | TVS_HASLINES | TVS_LINESATROOT | WS_TABSTOP, 10, 30, 360, 175
     
@@ -110,7 +110,7 @@ BEGIN
     AUTOCHECKBOX    "파일/폴더 우클릭 시 'clearMax로 파쇄하기' 메뉴 추가", IDC_CHK_CONTEXT_MENU, 20, 85, 250, 10
 
     GROUPBOX        "프로그램 업데이트", IDC_STATIC, 10, 130, 360, 50
-    PUSHBUTTON      "업데이트 확인 (현재 v1.36)", IDC_BTN_CHECK_UPDATE, 20, 147, 140, 18
+    PUSHBUTTON      "업데이트 확인 (현재 v1.37)", IDC_BTN_CHECK_UPDATE, 20, 147, 140, 18
 END
 
 // Tab 6: Startup
@@ -202,8 +202,8 @@ BEGIN
 END
 
 VS_VERSION_INFO VERSIONINFO
- FILEVERSION 1,36,0,0
- PRODUCTVERSION 1,36,0,0
+ FILEVERSION 1,37,0,0
+ PRODUCTVERSION 1,37,0,0
  FILEFLAGSMASK 0x3fL
 #ifdef _DEBUG
  FILEFLAGS 0x1L
@@ -220,11 +220,11 @@ BEGIN
         BEGIN
             VALUE "CompanyName", "ai-open.kr"
             VALUE "FileDescription", "clearMax"
-            VALUE "FileVersion", "1.36.0.0"
+            VALUE "FileVersion", "1.37.0.0"
             VALUE "InternalName", "clearMax.exe"
             VALUE "OriginalFilename", "clearMax.exe"
             VALUE "ProductName", "clearMax"
-            VALUE "ProductVersion", "1.36"
+            VALUE "ProductVersion", "1.37"
         END
     END
     BLOCK "VarFileInfo"
