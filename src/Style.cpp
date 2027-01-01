@@ -20,12 +20,12 @@ const wchar_t* kDefIdProp = L"ClearMaxStyleDefId";
 // v1.39의 #EEF1F5/#F7F8FA는 흰색과 구분이 안 돼 "적용 안 됐다"는 실기 지적을 받았다.
 // 테마가 덮어 그리는 요소(탭/스크롤바/콤보/헤더)는 서브클래스에서 직접 그린다.
 const COLORREF kWhite = RGB(255, 255, 255);
-const COLORREF kLightGray = RGB(231, 235, 240);    // #E7EBF0 기본 밝은 회색
-const COLORREF kLightGraySel = RGB(215, 222, 232); // #D7DEE8 선택 탭
-const COLORREF kLightGrayHot = RGB(223, 230, 239); // #DFE6EF 탭 호버
-const COLORREF kBorder = RGB(195, 204, 216);       // #C3CCD8
-const COLORREF kThumb = RGB(185, 194, 206);        // #B9C2CE 스크롤 썸
-const COLORREF kThumbPressed = RGB(159, 176, 194); // #9FB0C2
+const COLORREF kLightGray = RGB(244, 245, 247);    // #F4F5F7 기본 밝은 회색
+const COLORREF kLightGraySel = RGB(233, 235, 239); // #E9EBEF 선택 탭
+const COLORREF kLightGrayHot = RGB(238, 240, 243); // #EEF0F3 탭 호버
+const COLORREF kBorder = RGB(221, 224, 229);       // #DDE0E5
+const COLORREF kThumb = RGB(214, 218, 224);        // #D6DAE0 스크롤 썸
+const COLORREF kThumbPressed = RGB(194, 200, 208); // #C2C8D0
 const COLORREF kText = RGB(24, 27, 33);
 const COLORREF kTextSub = RGB(58, 65, 76);
 const COLORREF kTextDisabled = RGB(154, 161, 171);
@@ -299,7 +299,7 @@ void PaintCombo(HWND hWnd, HDC dc, const RECT& rc) {
     bool enabled = IsWindowEnabled(hWnd) != FALSE;
     bool open = SendMessageW(hWnd, CB_GETDROPPEDSTATE, 0, 0) != 0;
     bool focused = GetFocus() == hWnd;
-    COLORREF fill = enabled ? kLightGray : RGB(238, 241, 245);
+    COLORREF fill = enabled ? kLightGray : RGB(244, 245, 247);
     COLORREF border = (focused || open) ? kAccent : kBorder;
     RoundedRect(dc, rc, 4.0f, fill, border);
 
@@ -441,7 +441,7 @@ void DrawArrow(HDC dc, const RECT& rc, int dir, bool enabled) {
     else if (dir == 1) { pts[0] = {cx - 4, cy - 2}; pts[1] = {cx + 4, cy - 2}; pts[2] = {cx, cy + 3}; }
     else if (dir == 2) { pts[0] = {cx + 2, cy - 4}; pts[1] = {cx + 2, cy + 4}; pts[2] = {cx - 3, cy}; }
     else { pts[0] = {cx - 2, cy - 4}; pts[1] = {cx - 2, cy + 4}; pts[2] = {cx + 3, cy}; }
-    COLORREF color = enabled ? RGB(107, 118, 132) : kBorder;
+    COLORREF color = enabled ? RGB(107, 114, 128) : kBorder;
     HBRUSH brush = CreateSolidBrush(color);
     HPEN pen = CreatePen(PS_SOLID, 1, color);
     HGDIOBJ oldBrush = SelectObject(dc, brush);
