@@ -110,7 +110,7 @@ BEGIN
     AUTOCHECKBOX    "파일/폴더 우클릭 시 'clearMax로 파쇄하기' 메뉴 추가", IDC_CHK_CONTEXT_MENU, 20, 85, 250, 10
 
     GROUPBOX        "프로그램 업데이트", IDC_STATIC, 10, 130, 360, 50
-    PUSHBUTTON      "업데이트 확인 (현재 v1.40)", IDC_BTN_CHECK_UPDATE, 20, 147, 140, 18
+    PUSHBUTTON      "업데이트 확인 (현재 v1.41)", IDC_BTN_CHECK_UPDATE, 20, 147, 140, 18
 END
 
 // Tab 6: Startup
@@ -202,8 +202,8 @@ BEGIN
 END
 
 VS_VERSION_INFO VERSIONINFO
- FILEVERSION 1,39,0,0
- PRODUCTVERSION 1,39,0,0
+ FILEVERSION 1,41,0,0
+ PRODUCTVERSION 1,41,0,0
  FILEFLAGSMASK 0x3fL
 #ifdef _DEBUG
  FILEFLAGS 0x1L
@@ -220,11 +220,11 @@ BEGIN
         BEGIN
             VALUE "CompanyName", "ai-open.kr"
             VALUE "FileDescription", "clearMax"
-            VALUE "FileVersion", "1.40.0.0"
+            VALUE "FileVersion", "1.41.0.0"
             VALUE "InternalName", "clearMax.exe"
             VALUE "OriginalFilename", "clearMax.exe"
             VALUE "ProductName", "clearMax"
-            VALUE "ProductVersion", "1.40"
+            VALUE "ProductVersion", "1.41"
         END
     END
     BLOCK "VarFileInfo"
