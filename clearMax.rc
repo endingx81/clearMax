@@ -202,8 +202,8 @@ BEGIN
 END
 
 VS_VERSION_INFO VERSIONINFO
- FILEVERSION 1,38,0,0
- PRODUCTVERSION 1,38,0,0
+ FILEVERSION 1,39,0,0
+ PRODUCTVERSION 1,39,0,0
  FILEFLAGSMASK 0x3fL
 #ifdef _DEBUG
  FILEFLAGS 0x1L
@@ -220,11 +220,11 @@ BEGIN
         BEGIN
             VALUE "CompanyName", "ai-open.kr"
             VALUE "FileDescription", "clearMax"
-            VALUE "FileVersion", "1.38.0.0"
+            VALUE "FileVersion", "1.39.0.0"
             VALUE "InternalName", "clearMax.exe"
             VALUE "OriginalFilename", "clearMax.exe"
             VALUE "ProductName", "clearMax"
-            VALUE "ProductVersion", "1.38"
+            VALUE "ProductVersion", "1.39"
         END
     END
     BLOCK "VarFileInfo"

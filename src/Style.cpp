@@ -1,9 +1,11 @@
 #include "Style.h"
 #include <commctrl.h>
+#include <uxtheme.h>
 #include <gdiplus.h>
 #include <string>
 
 #pragma comment(lib, "gdiplus.lib")
+#pragma comment(lib, "uxtheme.lib")
 
 namespace {
 const wchar_t* kAppliedProp = L"ClearMaxStyleApplied";
@@ -13,6 +15,18 @@ const wchar_t* kDefIdProp = L"ClearMaxStyleDefId";
 
 HBRUSH WhiteBrush() {
     static HBRUSH brush = CreateSolidBrush(RGB(255, 255, 255));
+    return brush;
+}
+
+// 탭/리스트/스크롤 영역의 밝은 회색 (2027-01-01 사용자 지시: 어두운 색만 밝은 회색으로).
+const COLORREF kLightGray = RGB(238, 241, 245);       // 탭 스트립 배경
+const COLORREF kListGray = RGB(247, 248, 250);        // 리스트/트리/리스트박스 배경
+HBRUSH LightGrayBrush() {
+    static HBRUSH brush = CreateSolidBrush(kLightGray);
+    return brush;
+}
+HBRUSH ListGrayBrush() {
+    static HBRUSH brush = CreateSolidBrush(kListGray);
     return brush;
 }
 
@@ -44,7 +58,47 @@ LRESULT CALLBACK ButtonSubclassProc(HWND hWnd, UINT msg, WPARAM wParam, LPARAM l
     return DefSubclassProc(hWnd, msg, wParam, lParam);
 }
 
+// 탭 컨트롤 배경 지우기 색만 밝은 회색으로 바꾼다. 탭 그리기/동작은 기본 그대로다.
+LRESULT CALLBACK TabSubclassProc(HWND hWnd, UINT msg, WPARAM wParam, LPARAM lParam,
+                                 UINT_PTR, DWORD_PTR) {
+    if (msg == WM_ERASEBKGND) {
+        RECT rc;
+        GetClientRect(hWnd, &rc);
+        FillRect((HDC)wParam, &rc, LightGrayBrush());
+        return 1;
+    }
+    if (msg == WM_NCDESTROY) RemoveWindowSubclass(hWnd, TabSubclassProc, 2);
+    return DefSubclassProc(hWnd, msg, wParam, lParam);
+}
+
+void ApplyLightColors(HWND hWnd) {
+    wchar_t cls[64] = {};
+    if (!GetClassNameW(hWnd, cls, 64)) return;
+    if (lstrcmpiW(cls, L"SysTabControl32") == 0) {
+        if (!GetPropW(hWnd, kSubclassProp)) {
+            SetWindowSubclass(hWnd, TabSubclassProc, 2, 0);
+            SetPropW(hWnd, kSubclassProp, (HANDLE)1);
+        }
+        InvalidateRect(hWnd, nullptr, TRUE);
+    } else if (lstrcmpiW(cls, L"SysListView32") == 0) {
+        // 배경색만 밝은 회색으로. Explorer 테마는 스크롤바를 밝게 만든다.
+        ListView_SetBkColor(hWnd, kListGray);
+        ListView_SetTextBkColor(hWnd, kListGray);
+        SetWindowTheme(hWnd, L"Explorer", nullptr);
+        if (HWND header = ListView_GetHeader(hWnd)) SetWindowTheme(header, L"ItemsView", nullptr);
+        InvalidateRect(hWnd, nullptr, FALSE);
+    } else if (lstrcmpiW(cls, L"SysTreeView32") == 0) {
+        TreeView_SetBkColor(hWnd, kListGray);
+        SetWindowTheme(hWnd, L"Explorer", nullptr);
+        InvalidateRect(hWnd, nullptr, FALSE);
+    } else if (lstrcmpiW(cls, L"ListBox") == 0) {
+        SetWindowTheme(hWnd, L"Explorer", nullptr);
+        InvalidateRect(hWnd, nullptr, FALSE);
+    }
+}
+
 BOOL CALLBACK ApplyChild(HWND hWnd, LPARAM) {
+    ApplyLightColors(hWnd);
     if (!IsPushButton(hWnd) || GetPropW(hWnd, kAppliedProp)) return TRUE;
     LONG_PTR style = GetWindowLongPtrW(hWnd, GWL_STYLE);
     if ((style & BS_TYPEMASK) == BS_DEFPUSHBUTTON) {
@@ -157,6 +211,13 @@ bool HandleMessage(HWND hWnd, UINT message, WPARAM wParam, LPARAM lParam, INT_PT
             GetClientRect(hWnd, &rc);
             FillRect((HDC)wParam, &rc, WhiteBrush());
             result = TRUE;
+            return true;
+        }
+        case WM_CTLCOLORLISTBOX: {
+            HDC hdc = (HDC)wParam;
+            SetBkColor(hdc, kListGray);
+            SetTextColor(hdc, RGB(24, 27, 33));
+            result = (INT_PTR)ListGrayBrush();
             return true;
         }
         case WM_CTLCOLORDLG:
